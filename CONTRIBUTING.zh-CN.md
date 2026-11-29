@@ -6,7 +6,7 @@
 
 ## 准备环境
 
-请准备 Git、npm 和 Node.js 24.9 或更高版本。使用 DSH `0.2.2-alpha.3` 开发，涉及 DSH 接口的改动也要在 `0.2.1-rc.5` 中检查。
+请准备 Git、npm 和 Node.js 24.9 或更高版本，在 DeepSeek Harness `>=0.2.2-rc.5` 环境下开发和验证。
 
 ```sh
 git clone https://github.com/Oscar-Williams/dsh-deepcanary.git
@@ -22,7 +22,7 @@ npm ci
 
 ```sh
 npm test
-npm exec -- vitest run test/settings-migration.spec.ts
+npm exec -- vitest run test/v020-features.spec.ts
 npm run build
 ```
 

@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md)
 
+## 0.2.0-rc.1 — 2026-11-30
+
+- 将适配基线升级至 DeepSeek Harness `>=0.2.2-rc.5` 与 Node.js `>=24.9.0`，清理针对旧版 `0.2.1-rc.5` 与 `0.2.2-alpha.3` 的兼容分支，并移除在 `0.2.3-alpha.3` 中废弃的 `@deepseek-ai/dsh-client-ui-settings-plugins` 依赖以保证后续平滑演进。
+- 采用模块化 React TSX 与 DSH 原生主题变量重写前端界面，新增原生主视图入口、轻量快速预览抽屉、侧边栏会话行状态点、悬停摘要以及右键快捷查看菜单。
+- 新增 `GET /api/dsh-deepcanary/events` 实时 SSE 增量推送通道并保留 ETag 兜底机制，消除原先 3 秒轮询延迟。
+- 新增离席纯元数据 Webhook 升级通知，内置通用 JSON、飞书、钉钉、企业微信、Bark 与 ntfy 六种格式，支持 HMAC-SHA256 签名、超时升级与本地处理自动取消，并提供即时连通性测试接口。
+- 修复 `quietHours.timeZone` 时区未在投递策略生效的缺陷、消除只读查询触发冗余落盘的问题、改为动态读取设置命名空间，并补齐本地宿主端口失活的真实探针告警。
+- 将会话事件归约优化为连续序列号下的 O(1) 增量折叠，并为自动化运行记录建立按会话索引。
+- 移除实验性常驻 Supervisor、内测遥测子系统、旧版 YAML 迁移逻辑及构建产物中的 source map，包体大幅精简。
+
 ## 0.1.9-rc.1 — 2026-11-04
 
 - Windows 桌面版和 WebUI 可通过 npm 安装当前版本。GitHub 提供安装包和校验值。

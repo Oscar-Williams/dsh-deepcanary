@@ -1,5 +1,5 @@
-# DeepCanary is intentionally mounted through the DSH bundle patch so a
-# profile can enable it without editing the host application's source.
+# DeepCanary is mounted through the DSH bundle patch so a profile can
+# enable it without editing the host application.
 - insert:
     - id: deepcanary
       name: 'dsh-deepcanary'
@@ -15,7 +15,14 @@
           enabled: false
           start: '22:00'
           end: '08:00'
+          timeZone: ''
+        webhook:
+          enabled: false
+          url: ''
+          format: 'generic'
+          secret: ''
+          escalationDelayMinutes: 3
+          levels: 'C3'
         privacySafeSummary: true
         healthPollSeconds: 15
         maxInboxItems: 500
-        supervisorMode: 'off'

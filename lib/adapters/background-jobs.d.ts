@@ -52,4 +52,3 @@ export declare class BackgroundJobTracker {
 }
 export declare function signalFromBackgroundSettlement(job: BackgroundSettlement): CanarySignal;
 export {};
-//# sourceMappingURL=background-jobs.d.ts.map

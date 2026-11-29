@@ -4,7 +4,10 @@ export interface SessionNavigationContext {
   uiWorkspace?: { openSession: (sessionId: string) => void }
   sessions: {
     open?: (sessionId: string) => void
-    list?: { getSnapshot?: () => { phase: string; ids: readonly string[]; byId?: Record<string, { title?: string }> } }
+    list?: {
+      getSnapshot?: () => { phase: string; ids: readonly string[]; byId?: Record<string, { title?: string }> }
+      subscribe?: (listener: () => void) => () => void
+    }
   }
 }
 

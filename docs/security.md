@@ -4,25 +4,24 @@
 
 ## Where data is stored
 
-By default, DeepCanary stores data in `profiles/<profile>/state/deepcanary/` inside your DSH data directory. The default directory for DSH data is `~/.dsh`. If you set `DSH_HOME`, start from that directory instead.
+By default, DeepCanary stores metadata in `profiles/<profile>/state/deepcanary/` inside your DSH data directory (`~/.dsh` or your configured `DSH_HOME`):
 
-- `inbox.json` contains reminder states and times, session identifiers for navigation, task references, snooze schedules, notification limits, and recent delivery records.
-- `suppressions.json` stores the types of reminders you have muted.
-- `outcomes.json` records feedback on reminders and whether the corresponding task recovered.
-- DeepCanary asks DSH for the current session title when displaying a reminder. It leaves titles, conversation text, prompts, answers, tool arguments, model output, credentials, and raw error messages out of the inbox file.
+- `inbox.json` stores alert states, timestamps, opaque session references, task references, snooze schedules, interrupt budgets, delivery ledger records, and compact recent timeline entries.
+- `suppressions.json` stores the C1 reason codes you have muted.
+- Session titles and short workspace folder labels are read from DSH in browser memory only and are never written to `inbox.json`. Prompts, conversation text, tool arguments, model replies, credentials, and raw error strings never enter plugin state or notifications.
 
-Keep the DSH directory private. Session identifiers and timestamps can still reveal information about your work.
+Keep the DSH data directory private because opaque session identifiers and timestamps still reflect local activity timing.
 
-## Access and updates
+## Access, SSE, and Webhook boundaries
 
-The inbox uses requests to the same DSH origin. DSH checks the request origin and authentication before routing it to `/api/dsh-deepcanary/`. DeepCanary limits JSON writes to 32,000 bytes and checks that a reminder still matches the state shown in the browser before changing it.
+All `/api/dsh-deepcanary/*` HTTP and SSE endpoints register through DSH's authenticated `connection.fetch.register` surface with same-origin enforcement. JSON write bodies are capped at 32,000 bytes, and state mutations verify `schemaVersion` and `expectedRevision`.
 
-Each profile has its own reminder files. Pages connected to the same running profile share them. DeepCanary saves a record of each delivery attempt before it requests a system notification. After a restart, it uses the saved records to avoid repeating alerts.
+When away-from-desk Webhook escalation is enabled:
 
-If a save fails, check that the account running DSH can write to its profile directory, then click **Refresh status** in the inbox. DeepCanary pauses system alerts while it cannot save their state.
+- Only `https://` URLs and loopback `http://` testing endpoints are accepted; URLs with embedded credentials are rejected.
+- Outbound payloads include only structured metadata: alert level, reason code, localized standard title, wait duration, and opaque IDs.
+- Signing secrets are stored in DSH's user settings layer and are never echoed back in `GET /api/dsh-deepcanary/settings` or outbound payloads.
 
-## Notifications
+If a local disk write fails, check directory write permissions and click **Refresh**. DeepCanary pauses local notification authorization while persistence is unhealthy.
 
-System banners display localized summaries. Depending on your browser and operating system settings, a banner can appear outside DSH or on the lock screen. Adjust system notification previews if you work with sensitive tasks.
-
-Use the private reporting form for vulnerabilities. [Security policy](../SECURITY.md).
+Report security vulnerabilities privately through the channels listed in [Security policy](../SECURITY.md).

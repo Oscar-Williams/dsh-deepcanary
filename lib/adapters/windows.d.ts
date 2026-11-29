@@ -1,11 +1,12 @@
 import type { WorkspaceIdentity } from '../types.js';
-export interface WorkspaceEnvironment {
+export interface WindowsProbeOptions {
     platform?: NodeJS.Platform;
     env?: NodeJS.ProcessEnv;
 }
-export type WindowsInteropState = 'available' | 'unavailable' | 'unknown';
-export declare function probeWindowsInterop(environment?: WorkspaceEnvironment): WindowsInteropState;
-export declare function windowsPathToWsl(value: string): string | undefined;
-export declare function wslPathToWindows(value: string): string | undefined;
-export declare function getWorkspaceIdentity(cwd?: string, environment?: WorkspaceEnvironment): WorkspaceIdentity;
-//# sourceMappingURL=windows.d.ts.map
+/** Convert a Windows path to a WSL mount path without shelling out. */
+export declare function windowsPathToWsl(input: string): string | undefined;
+/** Convert a WSL /mnt/<drive> path to a canonical Windows path. */
+export declare function wslPathToWindows(input: string): string | undefined;
+export declare function isWslEnvironment(options?: WindowsProbeOptions): boolean;
+export declare function probeWindowsInterop(options?: WindowsProbeOptions): WorkspaceIdentity['windowsInterop'];
+export declare function getWorkspaceIdentity(cwd?: string, options?: WindowsProbeOptions): WorkspaceIdentity;

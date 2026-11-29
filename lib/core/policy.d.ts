@@ -9,10 +9,9 @@ export interface PolicyApplicationOptions {
 }
 /**
  * Apply the delivery policy after deterministic classification.
- * This function is pure: it never consumes budget, writes state, or contacts DSH.
+ * Pure function: never consumes budget, writes state, or contacts DSH.
  */
 export declare function applyDeliveryPolicy(verdict: AttentionVerdict, config: Pick<DeepCanaryConfig, 'notificationLevel' | 'quietHours'>, now: number, options: PolicyApplicationOptions): AttentionVerdict;
 export declare function withBundleTrace(trace: PolicyDecisionTrace | undefined, eventCount: number, reasonCodes: readonly AttentionVerdict['reasonCode'][]): PolicyDecisionTrace | undefined;
 export declare function mergeBundleTrace(previous: PolicyDecisionTrace | undefined, next: PolicyDecisionTrace | undefined, eventCount: number, reasonCodes: readonly ReasonCode[], finalLevel: AttentionLevel, finalAction: AttentionAction): PolicyDecisionTrace | undefined;
 export declare function withRecoveryTrace(trace: PolicyDecisionTrace | undefined, recoveryRule: string): PolicyDecisionTrace | undefined;
-//# sourceMappingURL=policy.d.ts.map

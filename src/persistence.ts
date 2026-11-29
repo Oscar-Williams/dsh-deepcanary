@@ -2,18 +2,31 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
-import { ATTENTION_POLICY_VERSION, ATTENTION_PROTOCOL_VERSION } from './types.js'
-import type { TaskContext } from './types.js'
+import { ATTENTION_POLICY_VERSION, ATTENTION_PROTOCOL_VERSION, SUPPRESSIBLE_REASON_CODES } from './types.js'
+import type {
+  AttentionAction,
+  AttentionLevel,
+  EvidenceAuthority,
+  EvidenceType,
+  FeedbackValue,
+  InboxItem,
+  InboxStatus,
+  MessageParams,
+  PolicyDecisionTrace,
+  ReasonCode,
+  SuppressibleReasonCode,
+  TaskContext,
+  TaskState,
+  TimelineEntry,
+} from './types.js'
 import { isAutomationRun } from './adapters/automation.js'
 import type { AutomationRun } from './adapters/automation.js'
-import { SUPPRESSIBLE_REASON_CODES } from './types.js'
 import { copyBackgroundWatch, isBackgroundWatch, MAX_BACKGROUND_WATCHES } from './adapters/background-jobs.js'
 import type { BackgroundWatch } from './adapters/background-jobs.js'
 import { DeliveryLedger } from './core/delivery.js'
 import type { PersistedDeliveryEntry } from './core/delivery.js'
 import type { PersistedDedupeEntry } from './core/dedupe.js'
 import { MAX_NOTIFICATION_GENERATION } from './core/reminders.js'
-import type { AttentionAction, AttentionLevel, EvidenceAuthority, EvidenceType, FeedbackValue, InboxItem, InboxStatus, MessageParams, PolicyDecisionTrace, ReasonCode, SuppressibleReasonCode, TaskState } from './types.js'
 
 interface PersistedEvidence {
   type: EvidenceType
@@ -27,7 +40,6 @@ type PersistedDecisionTrace = PolicyDecisionTrace
 interface PersistedItem {
   id: string
   task?: TaskContext
-  /** Opaque DSH session identity retained locally so historical alerts can reopen their session. */
   sessionId?: string
   sessionRef?: string
   workspaceRef?: string
@@ -62,6 +74,7 @@ interface PersistedItem {
   bundleKey?: string
   bundleCount?: number
   reasonCodes?: ReasonCode[]
+  timeline?: TimelineEntry[]
 }
 
 interface PersistedState {
@@ -88,11 +101,12 @@ function runtimeState(value: unknown): AttentionRuntimeState | undefined {
   if (raw.policyVersion !== ATTENTION_POLICY_VERSION && raw.policyVersion !== 'attention-policy.v1') return undefined
   const ledger = new DeliveryLedger()
   ledger.restore(Array.isArray(raw.deliveryLedger) ? raw.deliveryLedger.slice(-512) : [])
-  return { policyVersion: ATTENTION_POLICY_VERSION,
+  return {
+    policyVersion: ATTENTION_POLICY_VERSION,
     ...(raw.rescanAll === true ? { rescanAll: true } : {}),
-    ...(Array.isArray(raw.deferredSources) ? { deferredSources: raw.deferredSources.filter(value => value
-      && /^[a-f0-9]{16}$/.test(value.sessionRef) && Number.isSafeInteger(value.sourceSeq) && value.sourceSeq >= 0)
-      .slice(0, 256).map(value => ({ sessionRef: value.sessionRef, sourceSeq: value.sourceSeq })) } : {}),
+    ...(Array.isArray(raw.deferredSources) ? { deferredSources: raw.deferredSources.filter(item => item
+      && /^[a-f0-9]{16}$/.test(item.sessionRef) && Number.isSafeInteger(item.sourceSeq) && item.sourceSeq >= 0)
+      .slice(0, 256).map(item => ({ sessionRef: item.sessionRef, sourceSeq: item.sourceSeq })) } : {}),
     ...(Array.isArray(raw.automationRuns) ? { automationRuns: raw.automationRuns.filter(isAutomationRun).slice(-256).map(run => ({ ...run })) } : {}),
     ...(Number.isSafeInteger(raw.revision) && raw.revision! >= 0 ? { revision: raw.revision! } : {}),
     dedupe: Array.isArray(raw.dedupe) ? raw.dedupe.filter(entry => entry !== null && typeof entry === 'object'
@@ -100,15 +114,30 @@ function runtimeState(value: unknown): AttentionRuntimeState | undefined {
       && typeof entry.acceptedAt === 'string' && Number.isFinite(Date.parse(entry.acceptedAt))).slice(-512)
       .map(entry => ({ keyHash: entry.keyHash, acceptedAt: entry.acceptedAt })) : [],
     interruptConsumedAt: Array.isArray(raw.interruptConsumedAt) ? raw.interruptConsumedAt
-      .filter(value => typeof value === 'string' && Number.isFinite(Date.parse(value))).slice(-256) : [],
-    deliveryLedger: ledger.snapshot() }
+      .filter(item => typeof item === 'string' && Number.isFinite(Date.parse(item))).slice(-256) : [],
+    deliveryLedger: ledger.snapshot(),
+  }
 }
 
 function reminderMetadata(item: Pick<PersistedItem, 'notificationGeneration' | 'reminderPending' | 'lastReminderAt'>) {
-  return { ...(Number.isSafeInteger(item.notificationGeneration) && item.notificationGeneration! >= 0 && item.notificationGeneration! <= MAX_NOTIFICATION_GENERATION
-    ? { notificationGeneration: item.notificationGeneration! } : {}),
+  return {
+    ...(Number.isSafeInteger(item.notificationGeneration) && item.notificationGeneration! >= 0 && item.notificationGeneration! <= MAX_NOTIFICATION_GENERATION
+      ? { notificationGeneration: item.notificationGeneration! } : {}),
     ...(item.reminderPending === true ? { reminderPending: true } : {}),
-    ...(typeof item.lastReminderAt === 'string' && Number.isFinite(Date.parse(item.lastReminderAt)) ? { lastReminderAt: item.lastReminderAt } : {}) }
+    ...(typeof item.lastReminderAt === 'string' && Number.isFinite(Date.parse(item.lastReminderAt)) ? { lastReminderAt: item.lastReminderAt } : {}),
+  }
+}
+
+function sanitizeTimeline(entries: readonly TimelineEntry[] | undefined): TimelineEntry[] | undefined {
+  if (!Array.isArray(entries) || entries.length === 0) return undefined
+  const valid = entries.filter(entry => entry !== null && typeof entry === 'object'
+    && typeof entry.at === 'string' && Number.isFinite(Date.parse(entry.at))
+    && typeof entry.reasonCode === 'string' && isReasonCode(entry.reasonCode)
+    && (entry.level === 'C0' || entry.level === 'C1' || entry.level === 'C2' || entry.level === 'C3')
+    && typeof entry.summaryKey === 'string' && entry.summaryKey.length > 0 && entry.summaryKey.length <= 128)
+    .slice(-5)
+    .map(entry => ({ at: entry.at, reasonCode: entry.reasonCode, level: entry.level, summaryKey: entry.summaryKey }))
+  return valid.length > 0 ? valid : undefined
 }
 
 export function hashMetadata(value: string): string {
@@ -122,6 +151,7 @@ export function resolveStateDir(value: string): string {
 }
 
 function toPersisted(item: InboxItem): PersistedItem {
+  const timeline = sanitizeTimeline(item.timeline)
   return {
     id: item.id,
     ...(item.task === undefined ? {} : { task: { ...item.task } }),
@@ -139,11 +169,11 @@ function toPersisted(item: InboxItem): PersistedItem {
     ...(item.policyVersion === undefined ? {} : { policyVersion: item.policyVersion }),
     why: item.why.slice(0, 500),
     ...(item.suggestedAction ? { suggestedAction: item.suggestedAction.slice(0, 500) } : {}),
-    evidence: item.evidence.map(item => ({
-      type: item.type,
-      authority: item.authority,
-      code: hashMetadata(item.ref),
-      summary: item.summary.slice(0, 240),
+    evidence: item.evidence.map(ev => ({
+      type: ev.type,
+      authority: ev.authority,
+      code: hashMetadata(ev.ref),
+      summary: ev.summary.slice(0, 240),
     })),
     ...(item.decisionTrace === undefined ? {} : { decisionTrace: persistDecisionTrace(item.decisionTrace) }),
     status: item.status,
@@ -162,11 +192,13 @@ function toPersisted(item: InboxItem): PersistedItem {
     ...(item.bundleKey ? { bundleKey: item.bundleKey } : {}),
     bundleCount: item.bundleCount,
     reasonCodes: [...item.reasonCodes],
+    ...(timeline === undefined ? {} : { timeline }),
   }
 }
 
 function fromPersisted(item: PersistedItem): InboxItem {
   const feedback = isPersistedFeedback(item.feedback) ? item.feedback : undefined
+  const timeline = sanitizeTimeline(item.timeline)
   return {
     eventId: item.id,
     id: item.id,
@@ -190,11 +222,11 @@ function fromPersisted(item: PersistedItem): InboxItem {
     policyVersion: item.policyVersion ?? ATTENTION_POLICY_VERSION,
     why: item.why,
     ...(item.suggestedAction ? { suggestedAction: item.suggestedAction } : {}),
-    evidence: item.evidence.map(evidence => ({
-      type: evidence.type,
-      authority: evidence.authority,
-      ref: `metadata:${evidence.code}`,
-      summary: evidence.summary,
+    evidence: item.evidence.map(ev => ({
+      type: ev.type,
+      authority: ev.authority,
+      ref: `metadata:${ev.code}`,
+      summary: ev.summary,
     })),
     ...(item.decisionTrace === undefined || !isDecisionTrace(item.decisionTrace) ? {} : { decisionTrace: item.decisionTrace }),
     status: item.status,
@@ -213,6 +245,7 @@ function fromPersisted(item: PersistedItem): InboxItem {
     ...(item.bundleKey ? { bundleKey: item.bundleKey } : {}),
     bundleCount: typeof item.bundleCount === 'number' && Number.isSafeInteger(item.bundleCount) && item.bundleCount > 0 ? item.bundleCount : 1,
     reasonCodes: Array.isArray(item.reasonCodes) && item.reasonCodes.length > 0 ? item.reasonCodes : [item.reasonCode],
+    ...(timeline === undefined ? {} : { timeline }),
   }
 }
 
@@ -238,9 +271,12 @@ export class MetadataStore {
       }
       if (!raw.items.every(isPersistedItem)) throw new TypeError('Invalid DeepCanary ledger item; original file preserved')
       const runtime = runtimeState(raw.runtime)
-      return { items: raw.items.map(fromPersisted), backgroundWatches: Array.isArray(raw.backgroundWatches)
-        ? raw.backgroundWatches.filter(isBackgroundWatch).slice(-MAX_BACKGROUND_WATCHES).map(copyBackgroundWatch) : [],
-        ...(runtime === undefined ? {} : { runtime }) }
+      return {
+        items: raw.items.map(fromPersisted),
+        backgroundWatches: Array.isArray(raw.backgroundWatches)
+          ? raw.backgroundWatches.filter(isBackgroundWatch).slice(-MAX_BACKGROUND_WATCHES).map(copyBackgroundWatch) : [],
+        ...(runtime === undefined ? {} : { runtime }),
+      }
     } catch (error: unknown) {
       if (isNodeError(error, 'ENOENT')) return { items: [], backgroundWatches: [] }
       this.writable = false
@@ -251,9 +287,12 @@ export class MetadataStore {
   async save(items: readonly InboxItem[], backgroundWatches: readonly BackgroundWatch[] = [], runtime?: AttentionRuntimeState): Promise<void> {
     if (!this.writable) throw new Error('DeepCanary ledger is protected after a load failure; original file preserved')
     const sanitizedRuntime = runtimeState(runtime)
-    const payload: PersistedState = { schemaVersion: 2, items: items.map(toPersisted),
+    const payload: PersistedState = {
+      schemaVersion: 2,
+      items: items.map(toPersisted),
       backgroundWatches: backgroundWatches.filter(isBackgroundWatch).slice(-MAX_BACKGROUND_WATCHES).map(copyBackgroundWatch),
-      ...(sanitizedRuntime === undefined ? {} : { runtime: sanitizedRuntime }) }
+      ...(sanitizedRuntime === undefined ? {} : { runtime: sanitizedRuntime }),
+    }
     await mkdir(this.directory, { recursive: true })
     const temporary = `${this.file}.${process.pid}.tmp`
     await writeFile(temporary, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
@@ -264,13 +303,13 @@ export class MetadataStore {
 export function isTaskContext(value: unknown): value is TaskContext {
   if (!value || typeof value !== 'object') return false
   const item = value as Partial<TaskContext>
-  const ref = (value: unknown): boolean => typeof value === 'string' && /^[a-f0-9]{16}$/.test(value)
+  const ref = (candidate: unknown): boolean => typeof candidate === 'string' && /^[a-f0-9]{16}$/.test(candidate)
   return ref(item.taskRef) && ref(item.executionGeneration)
     && ['session', 'subagent', 'fork', 'job', 'automation'].includes(item.kind!)
     && (item.parentTaskRef === undefined || ref(item.parentTaskRef))
     && (item.runRef === undefined || ref(item.runRef))
     && (item.humanActionRef === undefined || ref(item.humanActionRef))
-    && (item.sourceSeq === undefined || Number.isSafeInteger(item.sourceSeq) && item.sourceSeq >= 0)
+    && (item.sourceSeq === undefined || (Number.isSafeInteger(item.sourceSeq) && item.sourceSeq >= 0))
     && Object.keys(item).every(key => ['taskRef', 'executionGeneration', 'kind', 'parentTaskRef', 'runRef', 'humanActionRef', 'sourceSeq'].includes(key))
 }
 
@@ -279,7 +318,6 @@ interface PersistedSuppressionState {
   reasonCodes: string[]
 }
 
-/** Durable, reason-code-only notification preferences. No session or workspace data is stored here. */
 export class SuppressionStore {
   readonly directory: string
   readonly file: string

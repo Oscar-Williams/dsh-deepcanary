@@ -31,4 +31,3 @@ export declare class HostProbeEpoch {
     observe(ok: boolean, now?: number): HostProbeObservation;
     status(now?: number): HostProbeObservation;
 }
-//# sourceMappingURL=hostHealth.d.ts.map

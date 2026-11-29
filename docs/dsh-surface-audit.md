@@ -2,30 +2,33 @@
 
 [简体中文](dsh-surface-audit.zh-CN.md) · [Architecture](architecture.md)
 
-The integration targets DSH 0.2.2-alpha.3 and 0.2.1-rc.5 on WebUI and Windows Desktop. Runtime contracts select an actual installation through `DSH_RUNTIME`.
+DeepCanary targets DeepSeek Harness `>=0.2.2-rc.5` on WebUI and Windows Desktop. Host contract scripts select an installed runtime through `DSH_RUNTIME`.
 
-| Interface | DeepCanary use |
+| Interface | DeepCanary usage |
 | --- | --- |
-| Session store and lifecycle | Read snapshots, sequence boundaries, turn outcomes, and retained session identity |
-| Question and approval projections | Track each current human request and its authoritative settlement |
-| Job Registry | Observe native ownership, lifecycle, output counts, and settlement |
-| Agent and subagent events | Associate parentage and execution failures |
-| Automation | Associate schedule occurrence, delivery, target session, and admitted execution |
-| Settings and ConfigForm | Read configuration and submit transactions with an expected revision |
-| Connection Fetch | Register authenticated routes with bounded requests and owner disposal |
-| Session navigation | Validate the current catalog target and open its session |
-| UI slots | Contribute the inbox, sidebar entry, and settings |
-| alpha.3 context menu and icon | Register mouse and keyboard menus and a settings navigation icon |
-| Cordis effects | Dispose registrations and await pending state writes |
+| Session store and lifecycle | Incremental `session/event` folding, startup `snapshotEvents()` reconciliation, turn outcomes, and retained session IDs |
+| Question and approval projections | Authoritative tracking of blocking human requests and exact settlement |
+| Job Registry | Native background job ownership, lifecycle, output activity timestamps, and settlement |
+| Agent and subagent events | Parent-child grouping and terminal execution error handling |
+| Automation schedule catalog | Session-indexed mapping from scheduled deliveries to admitted turns |
+| Settings and ConfigForm | Reading volatile plugin config and submitting revision-checked mutations |
+| Connection Fetch | Authenticated `/api/dsh-deepcanary/*` routes and SSE stream with 32,000-byte write limit |
+| Session navigation | Validating catalog targets and focusing the corresponding DSH session |
+| Native UI slots | `sidebar.panellist`, `main`, `sidebar.footer.action`, `shell.overlay`, `sidebar.session.row.leading`, `sidebar.session.row.hover`, `settings.section`, `settings.section.icon` |
+| Unified context menu | `contextMenus.register` session entry opening the matching alert in DeepCanary |
+| Cordis effects | Scoped disposal of subscriptions, timers, and pending disk flushes |
 
-RC5 uses public extension slots for equivalent actions. Optional alpha.3 services are resolved by capability and released with their owner.
+`@deepseek-ai/dsh-client-ui-settings-plugins` is intentionally omitted because it was removed in DSH `0.2.3-alpha.3`.
 
-## Transport
+## HTTP and SSE transport
 
-Routes under `/api/dsh-deepcanary/` use the host's authenticated Connection Fetch registry. Writes have a 32,000-byte body cap. Client actions use relative endpoints, request identities, revision checks, and notification generations.
+Routes under `/api/dsh-deepcanary/` register on DSH's authenticated `connection.fetch.register` surface:
 
-Desktop forwards the same paths through its `dsh-app://app` origin. Notifications and navigation use public renderer capabilities. Fully quitting Desktop stops the host and renderer.
+- `GET /api/dsh-deepcanary/state` with weak ETag support
+- `GET /api/dsh-deepcanary/events` for live SSE revision deltas
+- `GET /api/dsh-deepcanary/settings` and `GET /api/dsh-deepcanary/health`
+- `GET /api/dsh-deepcanary/explain` and `POST /api/dsh-deepcanary/dry-run`
+- `POST /api/dsh-deepcanary/action` using protocol version 4
+- `POST /api/dsh-deepcanary/webhook/test` for metadata-only webhook verification
 
-## Updating an integration
-
-Inspect changes to the public interfaces used here. Run affected contracts against the new installation and test changed behavior in the application. Add a host to the tested range after these checks. [Compatibility](compatibility.md) lists source pins and tested Desktop builds.
+Windows Desktop forwards the same authenticated routes via its `dsh-app://app` origin.

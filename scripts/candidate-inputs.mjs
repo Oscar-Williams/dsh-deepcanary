@@ -5,11 +5,15 @@ import path from 'node:path'
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 export async function candidateInputs(root, paths = ['package.json', 'package-lock.json', 'tsconfig*.json', 'vitest.config.*', 'src', 'scripts', 'test', 'benchmark']) {
-  const files = execFileSync('git', ['ls-files', '-z', '--', ...paths],
-    { cwd: root, encoding: 'utf8', windowsHide: true }).split('\0').filter(file => file && !file.startsWith('lib/')).sort()
+  const files = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...paths],
+    { cwd: root, encoding: 'utf8', windowsHide: true }).split('\0').filter(file => file && !file.startsWith('lib/')))].sort()
   const digest = createHash('sha256')
   for (const file of files) {
-    const bytes = await readFile(path.join(root, file))
+    let bytes
+    try { bytes = await readFile(path.join(root, file)) } catch (error) {
+      if (error && error.code === 'ENOENT') continue
+      throw error
+    }
     digest.update(file).update('\0').update(String(bytes.length)).update('\0').update(bytes)
   }
   return digest.digest('hex')

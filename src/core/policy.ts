@@ -1,4 +1,5 @@
 import type { AttentionAction, AttentionLevel, AttentionVerdict, DeepCanaryConfig, PolicyDecisionTrace, ReasonCode } from '../types.js'
+import { isQuietHoursAt } from './time.js'
 
 export interface PolicyApplicationOptions {
   /** The current rolling C2 budget state. Dry-run passes this without mutating it. */
@@ -33,23 +34,13 @@ function cloneTrace(trace: PolicyDecisionTrace | undefined, verdict: AttentionVe
   }
 }
 
-function isQuietHours(config: Pick<DeepCanaryConfig, 'quietHours'>, timestamp: number): boolean {
-  if (!config.quietHours.enabled) return false
-  const time = new Date(timestamp).toTimeString().slice(0, 5)
-  const { start, end } = config.quietHours
-  // Equal endpoints describe a full-day quiet window. The explicit enabled
-  // flag provides the separate way to turn quiet hours off.
-  if (start === end) return true
-  return start < end ? time >= start && time < end : time >= start || time < end
-}
-
 function levelValue(level: AttentionVerdict['level']): number {
   return level === 'C0' ? 0 : level === 'C1' ? 1 : level === 'C2' ? 2 : 3
 }
 
 /**
  * Apply the delivery policy after deterministic classification.
- * This function is pure: it never consumes budget, writes state, or contacts DSH.
+ * Pure function: never consumes budget, writes state, or contacts DSH.
  */
 export function applyDeliveryPolicy(
   verdict: AttentionVerdict,
@@ -65,13 +56,12 @@ export function applyDeliveryPolicy(
   const suppressedBy = new Set(trace.suppressedBy)
   if (options.candidate === true) appliedScopes.add('candidate-policy')
 
-  if (isQuietHours(config, now) && action === 'INTERRUPT') {
+  if (isQuietHoursAt(config.quietHours, now) && action === 'INTERRUPT') {
     action = 'DIGEST'
     appliedScopes.add('quiet-hours')
     suppressedBy.add('quiet-hours')
   }
-  // C3 is the safety floor for authoritative, high-impact conditions. The
-  // ordinary notification-level preference only caps C1/C2 delivery.
+  // C3 is the safety floor for authoritative, high-impact conditions.
   if (verdict.level !== 'C3' && levelValue(verdict.level) > levelValue(config.notificationLevel) && action !== 'INBOX') {
     action = 'INBOX'
     appliedScopes.add('notification-level')

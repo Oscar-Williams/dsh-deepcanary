@@ -1,41 +1,32 @@
-# 发布指南
+# 发布清单
 
 [English](release-checklist.md) · [开发说明](development.zh-CN.md)
 
-每次发布对应一个审阅后的源码提交和一个冻结包。
+每个发布版本对应唯一一次审核通过的 Git 提交和唯一一份不可变冻结压缩包。
 
-## 准备
+## 发布前准备
 
-1. 完成计划内修改，修复影响它们的失败。
-2. 同步中英文说明、版本标识、兼容性和更新记录。
-3. 运行受影响测试与最终候选检查，对输入相同的结果直接复用。
-4. 检查文档渲染、链接、包内容、运行依赖，以及待推送 Git 变更中的私密资料。
-5. 提交源码、文档和生成的 `lib/`。
-6. 执行 `node scripts/freeze-local-candidate.mjs <version>`，保留 tgz 和清单原始内容。
-7. 在支持的宿主中安装该包，重启后确认实际加载版本。
-
-alpha.3/RC5 × Web/Desktop 使用同一个文件。固定源码的 alpha.3 桌面构建应注明未签名。文档变更只确认新包安装和加载，之前的行为结果保留其原始版本身份。
+1. 完成代码改动与回归修复，执行 `npm run build` 确保 `lib/` 与源码一致。
+2. 同步更新中英文 README、更新记录与 `docs/` 文档中的版本号和功能说明。
+3. 运行 `npm run verify:candidate -- --runtime <0.2.2-rc.5 运行时路径>`，确认类型检查、单元测试、文档检查、分发审计与五项宿主契约全部通过。
+4. 提交审核后的源码、文档与 `lib/`。
+5. 执行一次 `node scripts/freeze-local-candidate.mjs <version>`，在 `output/releases/<version>/` 下生成冻结 `.tgz` 与校验文件。
+6. 将同一份冻结 `.tgz` 安装到隔离的 WebUI 与 Windows 桌面版 `0.2.2-rc.5` 环境中完成双端实测。
 
 ## 发布到 GitHub
 
-推送审阅后的提交，等待对应 CI 通过。失败时先修正原因，再创建版本标签。
-
-在该提交创建标签，准备 GitHub Release 草稿，附上简洁的中英文说明、冻结 tgz 和校验文件。RC 版本标记为预发布，核对上传资产后再公开 Release。
-
-过程日志、设备记录、认证数据和本地报告不进入 Git 或 Release 附件。公开内容包括插件包、校验值和用户文档。
+推送审核后的提交并确认 CI 全绿后再创建 `v<version>` 标签。发布 GitHub Release 时附带中英文变更说明、冻结 `.tgz` 与 `SHA256SUMS`，其中 `-rc.*` 版本标记为 prerelease。
 
 ## 发布到 npm
 
-明确本次要更新的 npm 标签，使用拥有包发布权限的账号完成认证。
+使用显式 dist-tag 直接发布冻结压缩包：
 
 ```sh
-npm publish <frozen-file.tgz> --tag next --access public
+npm publish output/releases/<version>/dsh-deepcanary-<version>.tgz --tag next --access public
 ```
 
-将注册表中的 tarball 下载到独立目录，与冻结文件比较 SHA-256 和 integrity。只有发布决定包含 `latest` 时才更新该标签。
+发布后核对 npm 下载包的 SHA-256 与本地冻结文件一致，仅在明确决定推广时更新 `latest` 标签。
 
-GitHub 与 npm 可以分开发布。恢复中断的发布流程前，先读取各渠道的真实状态。
+## 同步社区插件索引
 
-## 保留版本
-
-已发布版本的内容不可修改，包内容变化使用新版本。本地保留旧包，并明确每个版本所对应的检查。
+版本公开发布后，及时向 `dshworks/awesome-dsh-plugins` 提交更新，使社区目录中的 `verifiedAgainst` 与说明信息保持最新。

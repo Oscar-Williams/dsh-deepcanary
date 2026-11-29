@@ -11,4 +11,3 @@ export declare function notificationKey(item: {
 export declare function notificationCondition(item: InboxItem): string;
 /** Reapply delivery preferences to the existing classification and evidence. */
 export declare function reminderVerdict(item: InboxItem): AttentionVerdict;
-//# sourceMappingURL=reminders.d.ts.map

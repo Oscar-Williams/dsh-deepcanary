@@ -2,43 +2,39 @@
 
 [简体中文](architecture.zh-CN.md) · [Documentation](README.md)
 
-Public DSH facts flow through providers, deterministic rules, delivery policy, and the inbox. Providers select facts; the core decides attention; the client displays state and requests reminder actions.
+Public DSH facts flow through adapters, providers, a deterministic attention core, delivery policy, and the client workspace. Adapters observe host state, the core classifies urgency and action, and the client renders state over authenticated routes and SSE.
 
 ## Task identity
 
-A task has a `taskRef` and an `executionGeneration`. Native subagent parentage and job ownership form task groups. Forks retain separate identity. Each human interaction has its own `humanActionRef`, so handling one approval cannot close another.
+Each tracked task carries a `taskRef` and an `executionGeneration`. Native subagent parentage and local job ownership group related work, while forked sessions maintain independent identity. Each human wait has a unique `humanActionRef` so resolving one approval cannot close another.
 
-Sequence watermarks separate executions and reject old callbacks. Inherited fork history cannot produce a new reminder.
+Sequence watermarks separate executions and reject stale callbacks. Inherited fork history cannot generate new alerts.
 
-Automation runs use the schedule occurrence, target session, delivered message, and admitted turn. A matching execution can settle that occurrence. Delivery, running, completion, failure, cancellation, and unknown state are distinct.
+`ContextDshAdapter` folds contiguous `session/event` streams incrementally in O(1) time per event and falls back to full `snapshotEvents()` reconstruction only on first sight or sequence gaps. `AutomationTracker` indexes scheduled runs by session ID so unrelated sessions are skipped in constant time.
 
-## Attention
+## Attention levels
 
-| Level | Basis |
+| Level | Criteria |
 | --- | --- |
 | C3 | A current authoritative question or approval blocks progress |
-| C2 | An observed failure or abnormal state needs inspection |
-| C1 | An informational update is available |
-| C0 | Healthy work needs no attention |
+| C2 | An observed failure, stall, or abnormal state requires inspection |
+| C1 | Routine informational activity such as normal completion or compaction |
+| C0 | Healthy ongoing work requiring no alert |
 
-Timed questions use DSH's question projection. A blocking question is C3; after a foreground timeout it becomes a continued C1 item. An accepted answer closes its exact call. Queued input alone does not establish an accepted execution.
+Timed questions rely on DSH's user-question projection. A blocking question starts at C3 and downgrades to a continued C1 item after a foreground timeout. An explicit `turn/end` user cancellation enters Activity quietly without triggering an interrupt.
 
-The explicit `turn/end` outcome `aborted → user` enters Activity quietly. Unknown aborts retain C2. An `ABORTED` error code alone does not establish user cancellation.
+## Persistence, protocol, and delivery
 
-## Persistence and actions
+`MetadataStore` writes schema 2 atomically and migrates schema 1 state. It preserves schedules, notification generations, deduplication windows, interrupt budgets, delivery ledgers, and timeline history.
 
-The metadata store writes schema 2 atomically and migrates schema 1. It preserves schedules, notification generations, deduplication, budgets, and claims. Invalid or unsupported data is retained and reported.
+State is isolated per profile and plugin instance with a single lifetime writer lock. `StateWritePump` serializes disk persistence and coalesces non-critical bursts while flushing critical updates immediately.
 
-State belongs to a profile and plugin instance. One lifetime writer owns the ledger. Save bursts coalesce, and notification authorization waits for the actual durable save result.
+Protocol 4 actions require a `requestId`, `schemaVersion`, and `expectedRevision`. Replayed requests return cached receipts, and stale revisions return HTTP 409 so the client refreshes without discarding unsaved drafts.
 
-Protocol 3 actions carry a request ID, expected revision, and execution generation. A repeated action returns its receipt. Stale state returns HTTP 409 and the client refreshes while preserving drafts. Notification callbacks additionally check `notificationGeneration`.
+Delivery policy enforces `quietHours.timeZone` via IANA time zones and rolling hourly C2 interrupt caps. `CanaryEventBus` streams revision deltas over `GET /api/dsh-deepcanary/events` so open views update immediately without polling. `WebhookDispatcher` schedules delayed away-from-desk escalations for unhandled C3 or C2+ items and cancels timers automatically when the user acts in DSH.
 
-The inbox retains up to 500 items, prioritizing human requests and explicit schedules. When protected items fill that capacity, unread source watermarks are retained and incomplete coverage is reported. Background watches and automation history are each bounded at 256.
+## Client architecture
 
-## Client and delivery
+The frontend is built as modular React TSX components styled with DSH's native theme tokens (`--dsw-alias-*` and `--dsh-font-*`). `CanaryController` owns SSE synchronization, ETag fallback, single-generation browser notification claims, and in-memory session title enrichment without persisting session titles to disk.
 
-Pending, Snoozed, and Activity use the same host snapshot. The panel supports list/detail layouts, pointer capture, viewport bounds, keyboard editing, and cancellation. Layout is stored on the device.
-
-A notification needs a persisted generation claim and budget before construction. Construction, delivery, visibility, and click are separate observations. Native task completion remains owned by DSH.
-
-Host menus, settings contributions, subscriptions, and effects are released with their owner. [Public DSH interfaces](dsh-surface-audit.md) describes the integration points.
+See [Public DSH interfaces](dsh-surface-audit.md) for the exact slot and service surface.

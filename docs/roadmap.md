@@ -2,27 +2,26 @@
 
 [简体中文](roadmap.zh-CN.md)
 
-DeepCanary helps people leave tasks running, notice when input is needed, and return to the correct work.
+DeepCanary helps developers run long-lived DeepSeek Harness sessions reliably, surface blocking requests immediately, and return to the exact task without noise.
 
-## Delivered in 0.1.8
+## Delivered in 0.2.0-rc.1
 
-- One package and interface for DSH alpha.3 and RC5, on WebUI and Windows Desktop.
-- Pending, Snoozed, and Activity views; a movable, resizable panel; list/detail navigation; keyboard controls; and device-local layout.
-- Independent question, approval, execution, Job, subagent, and automation identities.
-- State migration, restart recovery, concurrent-action protection, and persisted notification claims.
-- Native notifications and session return in running Web and Desktop hosts.
+- Upgraded baseline to DeepSeek Harness `>=0.2.2-rc.5` and Node.js `>=24.9.0` while remaining forward-compatible with `0.2.3-alpha.3+` client settings.
+- Rebuilt the client in modular React TSX using DSH native theme tokens, adding a native `sidebar.panellist` + `main` workspace view, quick-peek drawer, sidebar session row status dots, hover summaries, and context menu integration.
+- Added SSE real-time delta push on `GET /api/dsh-deepcanary/events`.
+- Added away-from-desk metadata-only Webhook escalation for Generic JSON, Feishu, DingTalk, WeCom, Bark, and ntfy with HMAC-SHA256 signing and connectivity testing.
+- Fixed `quietHours.timeZone` enforcement, O(1) incremental session folding, indexed automation lookups, and real host WebServer outage detection.
 
-## Further work
+## Planned after DSH 0.2.3-rc.1
 
-| Goal | Basis for implementation |
+Once DeepSeek Harness `0.2.3-rc.1` ships an official desktop build alongside its Node.js `>=24.19.0` runtime, DeepCanary plans to adopt the new 0.2.3 host capabilities incrementally:
+
+| Milestone | Scope |
 | --- | --- |
-| Follow DSH updates | Check changed public contracts when a released update affects the plugin |
-| Improve reminder accuracy | Reproduce a missed, false, late, or duplicate reminder, then add a focused regression and fix |
-| Improve long-running work | Extend reconciliation when background or child tasks expose a missing lifecycle |
-| Refine the inbox | Address observed difficulty finding, reading, rescheduling, or returning to work |
-| Support another platform | Test installation, notifications, navigation, and input in its actual application |
-| Tune reminder policy | Compare interruptions and useful reminders across independent tasks and workdays |
+| Workspace-aware grouping | Group and filter pending items by DSH 0.2.3 workspace project identity |
+| Background execution awareness | Surface unattended worktree, cron, and long-running background task attention |
+| Richer runtime diagnostics | Integrate new structured 0.2.3 turn and tool metadata without storing conversation content |
+| Native desktop capabilities | Adopt official Electron notification or window-focus APIs once DSH exposes a public plugin contract |
+| Community catalog sync | Keep the `dsh.works` community plugin registry aligned with released versions |
 
-The deterministic core owns attention decisions and C3 authority. New facts must preserve task ownership, privacy, bounded state, and quiet healthy work.
-
-See the [changelog](../CHANGELOG.md) for delivered changes and [development guide](development.md) for implementation.
+See [Changelog](../CHANGELOG.md) for delivered changes and [Development](development.md) for contributor instructions.

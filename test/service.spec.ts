@@ -278,13 +278,12 @@ describe('DeepCanaryService', () => {
     await rm(directory, { recursive: true, force: true })
   })
 
-  it('records browser delivery stages in the persistent supervisor ledger without dogfood mode', async () => {
+  it('records browser delivery stages in the persistent ledger', async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-delivery-service-'))
-    const service = new DeepCanaryService({ logger: {} } as never, { stateDir: directory, maxInboxItems: 50, supervisorMode: 'experimental' })
+    const service = new DeepCanaryService({ logger: {} } as never, { stateDir: directory, maxInboxItems: 50 })
     services.push(service)
     await service.ready
     service.start()
-    await (service as unknown as { supervisorStart: Promise<void> }).supervisorStart
     const item = await service.ingest(testSignal())
     expect(item).toBeDefined()
     const payload = {
@@ -303,22 +302,20 @@ describe('DeepCanaryService', () => {
       notificationRef: hashMetadata('not-this-item'),
     })
     expect(rejected.body).toMatchObject({ updated: false, result: { kind: 'notification-delivery-unavailable' } })
-    await service.supervisor.flush()
-    const persisted = JSON.parse(await readFile(service.supervisor.store.snapshotFile, 'utf8')) as { snapshot: { deliveryLedger?: unknown[] } }
-    expect(persisted.snapshot.deliveryLedger).toHaveLength(1)
-    expect(persisted.snapshot.deliveryLedger?.[0]).toMatchObject({ sink: 'browser', state: 'attempted', attempts: 1 })
-    expect(JSON.stringify(persisted.snapshot.deliveryLedger)).not.toContain(item!.id)
     await service.dispose()
+    const persisted = JSON.parse(await readFile(service.store.file, 'utf8')) as { runtime?: { deliveryLedger?: unknown[] } }
+    expect(persisted.runtime?.deliveryLedger).toHaveLength(1)
+    expect(persisted.runtime?.deliveryLedger?.[0]).toMatchObject({ sink: 'browser', state: 'attempted', attempts: 1 })
+    expect(JSON.stringify(persisted.runtime?.deliveryLedger)).not.toContain(item!.id)
     await rm(directory, { recursive: true, force: true })
   })
 
   it('claims browser delivery before construction and prevents a competing tab', async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-delivery-claim-service-'))
-    const service = new DeepCanaryService({ logger: {} } as never, { stateDir: directory, maxInboxItems: 50, supervisorMode: 'experimental' })
+    const service = new DeepCanaryService({ logger: {} } as never, { stateDir: directory, maxInboxItems: 50 })
     services.push(service)
     await service.ready
     service.start()
-    await (service as unknown as { supervisorStart: Promise<void> }).supervisorStart
     const item = await service.ingest(testSignal())
     expect(item).toBeDefined()
     const expiresAt = new Date(Date.now() + 30_000).toISOString()
@@ -346,24 +343,10 @@ describe('DeepCanaryService', () => {
       notificationExpiresAt: new Date(Date.now() + 30_000).toISOString(),
     })
     expect(complete.body).toMatchObject({ updated: true, result: { outcome: 'already-complete' } })
-    await service.supervisor.flush()
-    const persisted = JSON.parse(await readFile(service.supervisor.store.snapshotFile, 'utf8')) as { snapshot: { deliveryLedger?: Array<Record<string, unknown>> } }
-    expect(persisted.snapshot.deliveryLedger?.[0]).toMatchObject({ state: 'browser-constructed', attempts: 1 })
-    expect(JSON.stringify(persisted.snapshot.deliveryLedger)).not.toContain('tab-a')
     await service.dispose()
-    await rm(directory, { recursive: true, force: true })
-  })
-
-  it('keeps the experimental Persistent Supervisor off until explicitly enabled', async () => {
-    const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-supervisor-default-'))
-    const service = new DeepCanaryService({ logger: {} } as never, { stateDir: directory, maxInboxItems: 50 })
-    services.push(service)
-    await service.ready
-    service.start()
-    await (service as unknown as { supervisorStart: Promise<void> }).supervisorStart
-    expect(service.settings().supervisorMode).toBe('off')
-    expect(service.status().supervisor).toMatchObject({ state: 'inactive', leaseHeld: false })
-    await service.dispose()
+    const persisted = JSON.parse(await readFile(service.store.file, 'utf8')) as { runtime?: { deliveryLedger?: Array<Record<string, unknown>> } }
+    expect(persisted.runtime?.deliveryLedger?.[0]).toMatchObject({ state: 'browser-constructed', attempts: 1 })
+    expect(JSON.stringify(persisted.runtime?.deliveryLedger)).not.toContain('tab-a')
     await rm(directory, { recursive: true, force: true })
   })
 
@@ -536,7 +519,7 @@ describe('DeepCanaryService', () => {
     const service = new DeepCanaryService({
       logger: {},
       on: (name: string, listener: (...args: any[]) => void) => { listeners.set(name, listener) },
-    } as never, { stateDir: directory, maxInboxItems: 50, supervisorMode: 'experimental' })
+    } as never, { stateDir: directory, maxInboxItems: 50 })
     services.push(service)
     await service.ready
     service.start()
@@ -568,13 +551,12 @@ describe('DeepCanaryService', () => {
       logger: {},
       on: (name: string, listener: (...args: any[]) => void) => { listeners.set(name, listener) },
       sessions: { list: () => [session] },
-    } as never, { stateDir: directory, maxInboxItems: 50, supervisorMode: 'experimental' })
+    } as never, { stateDir: directory, maxInboxItems: 50 })
     services.push(service)
     try {
       await service.ready
       service.start()
       await service.adapter.start()
-      await (service as unknown as { supervisorStart: Promise<void> }).supervisorStart
       await new Promise(resolve => setImmediate(resolve))
       expect(service.inbox(20)).toEqual(expect.arrayContaining([
         expect.objectContaining({ reasonCode: 'HUMAN_APPROVAL_REQUIRED', level: 'C3', action: 'ESCALATE', sessionId: session.id }),
@@ -939,20 +921,18 @@ describe('DeepCanaryService', () => {
     }
   })
 
-  it('restores dedupe and interrupt budget across an experimental Supervisor restart', async () => {
-    const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-supervisor-policy-restart-'))
+  it('restores dedupe and interrupt budget across a restart', async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-policy-restart-'))
     try {
       const first = new DeepCanaryService({ logger: {} } as never, {
         stateDir: directory,
         maxInboxItems: 50,
         maxInterruptsPerHour: 1,
         dedupeWindowMinutes: 60,
-        supervisorMode: 'experimental',
       })
       services.push(first)
       await first.ready
       first.start()
-      await (first as unknown as { supervisorStart: Promise<void> }).supervisorStart
       const accepted = await first.ingest({ ...testSignal(), id: 'policy-restart-accepted', dedupeKey: 'policy-restart:accepted' })
       expect(accepted?.action).toBe('INTERRUPT')
       await first.dispose()
@@ -962,12 +942,10 @@ describe('DeepCanaryService', () => {
         maxInboxItems: 50,
         maxInterruptsPerHour: 1,
         dedupeWindowMinutes: 60,
-        supervisorMode: 'experimental',
       })
       services.push(second)
       await second.ready
       second.start()
-      await (second as unknown as { supervisorStart: Promise<void> }).supervisorStart
 
       const deduped = await second.ingest({ ...testSignal(), id: 'policy-restart-duplicate', dedupeKey: 'policy-restart:accepted' })
       expect(deduped).toBeUndefined()
@@ -980,8 +958,8 @@ describe('DeepCanaryService', () => {
     }
   })
 
-  it('keeps one final interrupt across three normal experimental Supervisor restarts', async () => {
-    const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-supervisor-three-restarts-'))
+  it('keeps one final interrupt across three normal restarts', async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-three-restarts-'))
     try {
       for (let restart = 0; restart < 4; restart += 1) {
         const service = new DeepCanaryService({ logger: {} } as never, {
@@ -989,12 +967,10 @@ describe('DeepCanaryService', () => {
           maxInboxItems: 50,
           maxInterruptsPerHour: 1,
           dedupeWindowMinutes: 60,
-          supervisorMode: 'experimental',
         })
         services.push(service)
         await service.ready
         service.start()
-        await (service as unknown as { supervisorStart: Promise<void> }).supervisorStart
         if (restart === 0) {
           const accepted = await service.ingest({ ...testSignal(), id: 'three-restart-accepted', dedupeKey: 'three-restart:accepted' })
           expect(accepted?.action).toBe('INTERRUPT')

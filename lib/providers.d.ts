@@ -79,4 +79,3 @@ export declare function signalFromHostProbe(ok: boolean, detail: string, now?: n
 export declare function signalFromStall(session: SessionLike, facts: SessionFacts, thresholdMs: number, now?: number): CanarySignal | undefined;
 export declare function signalFromStallRecovery(session: SessionLike, now?: number): CanarySignal;
 export declare function signalFromHostRecovery(outageId?: string, now?: number): CanarySignal;
-//# sourceMappingURL=providers.d.ts.map

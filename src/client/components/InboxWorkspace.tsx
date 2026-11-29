@@ -1,0 +1,350 @@
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { PublicInboxItem } from '../../types.js'
+import type { CanaryController, InboxTab } from '../store/canary-controller.js'
+import { TaskList } from './TaskList.js'
+import { TaskDetail } from './TaskDetail.js'
+import { CanaryMarkIcon, CloseIcon, ExpandPanelIcon, RefreshIcon, SearchIcon, SettingsIcon } from './Icons.js'
+
+interface InboxWorkspaceProps {
+  controller: CanaryController
+  variant: 'main' | 'drawer'
+  onCloseDrawer?: () => void
+}
+
+export function InboxWorkspace({ controller, variant, onCloseDrawer }: InboxWorkspaceProps): React.ReactElement {
+  const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const [healthOpen, setHealthOpen] = useState(false)
+  const [snoozeOpen, setSnoozeOpen] = useState(false)
+  const [narrowDetailMode, setNarrowDetailMode] = useState(false)
+
+  const snapshot = state.snapshot
+  const pendingItems = snapshot?.inbox ?? []
+  const scheduledItems = snapshot?.scheduled ?? []
+  const activityItems = snapshot?.activity ?? []
+  const c3Count = pendingItems.filter(item => item.level === 'C3').length
+
+  const visibleItems = useMemo(() => {
+    const raw: PublicInboxItem[] = state.activeTab === 'pending'
+      ? pendingItems
+      : state.activeTab === 'scheduled'
+        ? scheduledItems
+        : activityItems
+    const query = state.search.trim().toLowerCase()
+    return raw.filter(item => {
+      if (state.activeTab === 'pending' && state.levelFilter !== 'all' && item.level !== state.levelFilter) return false
+      if (!query) return true
+      const meta = item.sessionId ? state.sessionMeta[item.sessionId] : undefined
+      const haystack = [
+        controller.formatReason(item),
+        item.reasonCode,
+        meta?.title,
+        meta?.workspaceLabel,
+        typeof item.messageParams?.toolName === 'string' ? item.messageParams.toolName : '',
+      ].filter(Boolean).join(' ').toLowerCase()
+      return haystack.includes(query)
+    })
+  }, [state.activeTab, state.levelFilter, state.search, pendingItems, scheduledItems, activityItems, state.sessionMeta, controller])
+
+  const selectedItem = visibleItems.find(item => item.id === state.selectedId) ?? visibleItems[0]
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null
+      const typing = target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      if (event.key === 'Escape') {
+        if (snoozeOpen) { setSnoozeOpen(false); return }
+        if (healthOpen) { setHealthOpen(false); return }
+        if (typing) { target.blur(); return }
+        if (state.search) { controller.setSearch(''); return }
+        if (narrowDetailMode) { setNarrowDetailMode(false); return }
+        if (variant === 'drawer' && onCloseDrawer) { onCloseDrawer(); return }
+        return
+      }
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key === '/') {
+        event.preventDefault()
+        searchInputRef.current?.focus()
+        return
+      }
+      if (visibleItems.length === 0) return
+      const currentIdx = Math.max(0, visibleItems.findIndex(item => item.id === selectedItem?.id))
+      if (event.key === 'j' || event.key === 'ArrowDown') {
+        event.preventDefault()
+        const next = visibleItems[Math.min(visibleItems.length - 1, currentIdx + 1)]
+        if (next) controller.selectItem(next.id)
+      } else if (event.key === 'k' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        const prev = visibleItems[Math.max(0, currentIdx - 1)]
+        if (prev) controller.selectItem(prev.id)
+      } else if (event.key === 'Enter' && selectedItem) {
+        event.preventDefault()
+        controller.openItemInDsh(selectedItem)
+      } else if (event.key === 'e' && selectedItem && (selectedItem.status === 'open' || selectedItem.status === 'seen')) {
+        event.preventDefault()
+        void controller.performAction(selectedItem.id, 'acknowledge')
+      } else if (event.key === 's' && selectedItem && (selectedItem.status === 'open' || selectedItem.status === 'seen')) {
+        event.preventDefault()
+        setSnoozeOpen(open => !open)
+      } else if (event.key === 'm' && selectedItem && (selectedItem.status === 'open' || selectedItem.status === 'seen')) {
+        event.preventDefault()
+        void controller.performAction(selectedItem.id, 'mute')
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [snoozeOpen, healthOpen, state.search, narrowDetailMode, variant, onCloseDrawer, visibleItems, selectedItem, controller])
+
+  const singleColumn = variant === 'drawer' || (typeof window !== 'undefined' && window.innerWidth < 820)
+  const writeFailed = snapshot?.status.persistence?.state === 'write-failed'
+  const healthy = !state.error && !writeFailed
+  const statusDotClass = writeFailed || state.error ? 'is-C3' : state.sseConnected ? 'is-ok' : 'is-C2'
+  const statusLabel = writeFailed
+    ? controller.t('health.writeFailed')
+    : state.error
+      ? controller.t('health.degraded')
+      : state.sseConnected
+        ? controller.t('health.ok')
+        : controller.t('health.polling')
+
+  const tabs: Array<{ id: InboxTab; label: string; count: number; urgent?: boolean }> = [
+    { id: 'pending', label: controller.t('tabs.pending'), count: pendingItems.length, urgent: c3Count > 0 },
+    { id: 'scheduled', label: controller.t('tabs.scheduled'), count: scheduledItems.length },
+    { id: 'activity', label: controller.t('tabs.activity'), count: activityItems.length },
+  ]
+
+  const emptyTitle = state.search
+    ? controller.t('empty.searchTitle')
+    : state.activeTab === 'pending'
+      ? controller.t('empty.pendingTitle')
+      : state.activeTab === 'scheduled'
+        ? controller.t('empty.scheduledTitle')
+        : controller.t('empty.activityTitle')
+  const emptyBody = state.search
+    ? controller.t('empty.searchBody')
+    : state.activeTab === 'pending'
+      ? controller.t('empty.pendingBody')
+      : state.activeTab === 'scheduled'
+        ? controller.t('empty.scheduledBody')
+        : controller.t('empty.activityBody')
+
+  const notifStatusText = !state.capabilities.secureContext
+    ? controller.t('health.notifInsecure')
+    : state.capabilities.notificationPermission === 'granted'
+      ? controller.t('health.notifGranted')
+      : state.capabilities.notificationPermission === 'denied'
+        ? controller.t('health.notifDenied')
+        : controller.t('health.notifDefault')
+
+  return (
+    <div className="dc-root dc-main-shell" data-deepcanary-workspace={variant}>
+      <header className="dc-header">
+        <div className="dc-header-title">
+          <CanaryMarkIcon size={17} />
+          {variant === 'main' ? <h1>{controller.t('brand.name')}</h1> : <h2>{controller.t('brand.name')}</h2>}
+        </div>
+        <div className="dc-header-actions">
+          <div className="dc-menu-wrap">
+            <button
+              type="button"
+              className="dc-health-pill"
+              role="status"
+              aria-expanded={healthOpen}
+              onClick={() => setHealthOpen(open => !open)}
+            >
+              <span className={`dc-dot ${statusDotClass}`} style={{ marginTop: 0 }} />
+              <span>{statusLabel}</span>
+              {snapshot && <span>· {controller.t('health.sessionsCount', { n: snapshot.status.sessions })}</span>}
+            </button>
+            {healthOpen && (
+              <div className="dc-popover is-right dc-health-panel">
+                <div className="dc-health-row">
+                  <span>{controller.t('health.sseLabel')}</span>
+                  <strong>{controller.t(state.sseConnected ? 'health.sseLive' : 'health.sseFallback')}</strong>
+                </div>
+                <div className="dc-health-row">
+                  <span>{controller.t('health.notifLabel')}</span>
+                  <strong>{notifStatusText}</strong>
+                </div>
+                <div className="dc-health-row">
+                  <span>{controller.t('health.webhookLabel')}</span>
+                  <strong>{controller.t(snapshot?.settings.webhook.enabled ? 'health.webhookOn' : 'health.webhookOff')}</strong>
+                </div>
+                {snapshot && (
+                  <>
+                    <div className="dc-health-row">
+                      <span>{controller.t('health.budgetLabel')}</span>
+                      <strong className="dc-mono">
+                        {snapshot.status.delivery.interruptBudget.remaining}/{snapshot.status.delivery.interruptBudget.limit}
+                      </strong>
+                    </div>
+                    <div className="dc-health-row">
+                      <span>{controller.t('health.versionLabel')}</span>
+                      <strong className="dc-mono">{snapshot.status.plugin.version}</strong>
+                    </div>
+                  </>
+                )}
+                {state.capabilities.notificationApi && state.capabilities.secureContext && state.capabilities.notificationPermission === 'default' && (
+                  <button
+                    type="button"
+                    className="dc-btn is-primary is-sm"
+                    onClick={() => { void controller.requestNotificationPermission() }}
+                  >
+                    {controller.t('action.enableBrowserNotif')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="dc-btn is-sm"
+                  onClick={() => { setHealthOpen(false); void controller.performAction('', 'retry') }}
+                >
+                  <RefreshIcon size={13} />
+                  <span>{controller.t('action.refresh')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="dc-icon-btn"
+            title={controller.t('nav.openSettings')}
+            aria-label={controller.t('nav.openSettings')}
+            onClick={() => controller.openSettings()}
+          >
+            <SettingsIcon size={15} />
+          </button>
+
+          {variant === 'drawer' && (
+            <>
+              <button
+                type="button"
+                className="dc-icon-btn"
+                title={controller.t('nav.openMainPanel')}
+                aria-label={controller.t('nav.openMainPanel')}
+                onClick={() => controller.openMainPanel(selectedItem?.id)}
+              >
+                <ExpandPanelIcon size={15} />
+              </button>
+              <button
+                type="button"
+                className="dc-icon-btn"
+                data-deepcanary-close=""
+                title={controller.t('nav.closeDrawer')}
+                aria-label={controller.t('nav.closeDrawer')}
+                onClick={onCloseDrawer}
+              >
+                <CloseIcon size={15} />
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      <div className="dc-toolbar">
+        <div className="dc-tabs" role="tablist">
+          {tabs.map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={state.activeTab === tab.id}
+              className="dc-tab"
+              onClick={() => { controller.setTab(tab.id); setNarrowDetailMode(false) }}
+            >
+              <span>{tab.label}</span>
+              <span className={`dc-tab-count${tab.urgent ? ' is-c3' : ''}`}>{tab.count}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="dc-toolbar-right">
+          {state.activeTab === 'pending' && variant === 'main' && (
+            <div className="dc-chips">
+              {(['all', 'C3', 'C2'] as const).map(filter => (
+                <button
+                  key={filter}
+                  type="button"
+                  className="dc-chip"
+                  aria-pressed={state.levelFilter === filter}
+                  onClick={() => controller.setLevelFilter(filter)}
+                >
+                  {controller.t(filter === 'all' ? 'filter.all' : filter === 'C3' ? 'filter.c3' : 'filter.c2')}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {state.activeTab === 'activity' && activityItems.length > 0 && (
+            <button
+              type="button"
+              className="dc-btn is-ghost is-sm"
+              onClick={() => { void controller.performAction('', 'clear-activity') }}
+            >
+              {controller.t('filter.clearActivity')}
+            </button>
+          )}
+
+          <div className="dc-search">
+            <span className="dc-search-icon"><SearchIcon size={13} /></span>
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={state.search}
+              placeholder={controller.t('filter.searchPlaceholder')}
+              aria-label={controller.t('filter.searchPlaceholder')}
+              onChange={event => controller.setSearch(event.target.value)}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className={`dc-body${singleColumn ? ' is-single' : ''}`}>
+        {(!singleColumn || !narrowDetailMode) && (
+          <div className="dc-list-pane">
+            {visibleItems.length > 0 ? (
+              <TaskList
+                items={visibleItems}
+                selectedId={selectedItem?.id}
+                sessionMeta={state.sessionMeta}
+                controller={controller}
+                isScheduledTab={state.activeTab === 'scheduled'}
+                onSelect={id => {
+                  controller.selectItem(id)
+                  setSnoozeOpen(false)
+                  if (singleColumn) setNarrowDetailMode(true)
+                }}
+              />
+            ) : (
+              <div className="dc-empty">
+                <h3>{emptyTitle}</h3>
+                <p>{emptyBody}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {(!singleColumn || narrowDetailMode) && (
+          <div className="dc-detail-pane">
+            <TaskDetail
+              item={selectedItem}
+              sessionMeta={state.sessionMeta}
+              controller={controller}
+              showBack={singleColumn}
+              onBack={() => setNarrowDetailMode(false)}
+              snoozeMenuOpen={snoozeOpen}
+              setSnoozeMenuOpen={setSnoozeOpen}
+            />
+          </div>
+        )}
+      </div>
+
+      {variant === 'main' && (
+        <footer className="dc-footer">
+          <span>{controller.t('detail.shortcutsHint')}</span>
+          <span>{healthy ? controller.t('brand.subtitle') : statusLabel}</span>
+        </footer>
+      )}
+    </div>
+  )
+}

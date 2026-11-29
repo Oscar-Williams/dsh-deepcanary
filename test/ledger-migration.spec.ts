@@ -9,7 +9,7 @@ import type { InboxItem } from '../src/types.js'
 const directories: string[] = []
 async function directory() { const dir = await mkdtemp(join(tmpdir(), 'deepcanary-migration-')); directories.push(dir); return dir }
 afterEach(async () => { for (const dir of directories.splice(0)) await rm(dir, { recursive: true, force: true }) })
-const item = (): InboxItem => ({ id: 'pending', eventId: 'pending', schemaVersion: 3, level: 'C3', action: 'ESCALATE',
+const item = (): InboxItem => ({ id: 'pending', eventId: 'pending', schemaVersion: 4, level: 'C3', action: 'ESCALATE',
   confidence: .98, reasonCode: 'HUMAN_APPROVAL_REQUIRED', messageKey: 'item.reason.HUMAN_APPROVAL_REQUIRED', policyVersion: 'attention-policy.v1',
   why: 'Public approval boundary', evidence: [], occurredAt: '2026-11-03T00:00:00.000Z', status: 'snoozed',
   snoozedUntil: '2026-11-03T10:00:00.000Z', notificationGeneration: 4, reminderPending: true, sessionId: 'owner', bundleCount: 1,

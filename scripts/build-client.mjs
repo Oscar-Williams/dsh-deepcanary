@@ -5,13 +5,15 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const result = await build({
-  entryPoints: [path.join(root, 'src', 'client', 'index.ts')],
+  entryPoints: [path.join(root, 'src', 'client', 'index.tsx')],
   bundle: true,
   format: 'cjs',
   platform: 'browser',
   target: 'es2022',
+  jsx: 'transform',
   external: ['react', 'react/*'],
   write: false,
+  minifySyntax: true,
   legalComments: 'none',
 })
 const body = result.outputFiles[0]?.text
@@ -31,10 +33,6 @@ const output = [
 ].join('\n')
 
 const lib = path.join(root, 'lib')
-// `tsc` emits the typed source tree before this script runs. The browser
-// loader consumes only the bundled `./client` entry, so remove the old
-// root-level source artifacts and the intermediate `lib/client/` tree. This
-// also prevents a previous pre-module `client.js.map` from entering npm.
 await Promise.all([
   rm(path.join(lib, 'client'), { recursive: true, force: true }),
   rm(path.join(lib, 'client.d.ts'), { force: true }),
@@ -43,4 +41,4 @@ await Promise.all([
 ])
 await mkdir(lib, { recursive: true })
 await writeFile(path.join(lib, 'client.js'), output, 'utf8')
-console.log('client bundle written: lib/client.js')
+console.log(`client bundle written: lib/client.js (${Buffer.byteLength(output, 'utf8')} bytes)`)

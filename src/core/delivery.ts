@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 
-/** Delivery sinks currently implemented by the plugin. */
-export type DeliverySink = 'browser'
+/** Delivery sinks implemented by the plugin. */
+export type DeliverySink = 'browser' | 'webhook'
 
-/** Monotonic delivery states shared by browser and future OS sink evidence. */
+/** Monotonic delivery states shared across browser and webhook sinks. */
 export type DeliveryState =
   | 'planned'
   | 'attempted'
@@ -11,26 +11,21 @@ export type DeliveryState =
   | 'browser-shown'
   | 'os-observed'
   | 'clicked'
+  | 'webhook-sent'
   | 'failed'
   | 'superseded'
 
 export interface PersistedDeliveryEntry {
-  /** Hash of verdictId + conditionGeneration + sink. */
   logicalKeyHash: string
   sink: DeliverySink
-  /** Hash of the opaque notification attempt identity. */
   attemptHash?: string
-  /** Bounded set of attempts already seen for this logical delivery. */
   attemptHashes: string[]
   state: DeliveryState
   attempts: number
   firstObservedAt: string
   updatedAt: string
-  /** Hash of the short-lived client owner holding the send claim. */
   claimOwnerHash?: string
-  /** Expiry of the short-lived send claim. */
   claimExpiresAt?: string
-  /** Number of server-side claim opportunities consumed for this delivery. */
   claimAttempts?: number
 }
 
@@ -39,7 +34,7 @@ export interface DeliveryRecordInput {
   conditionGeneration: string
   sink: DeliverySink
   attemptId: string
-  stage: 'attempted' | 'constructed' | 'click-handler-attached' | 'clicked' | 'error'
+  stage: 'attempted' | 'constructed' | 'click-handler-attached' | 'clicked' | 'webhook-sent' | 'error'
   observedAt: string
 }
 
@@ -69,6 +64,7 @@ const stateRank: Record<DeliveryState, number> = {
   'browser-shown': 3,
   'os-observed': 4,
   clicked: 5,
+  'webhook-sent': 4,
   failed: 0,
   superseded: -1,
 }
@@ -83,21 +79,24 @@ function stateForStage(stage: DeliveryRecordInput['stage']): DeliveryState {
     case 'constructed':
     case 'click-handler-attached': return 'browser-constructed'
     case 'clicked': return 'clicked'
+    case 'webhook-sent': return 'webhook-sent'
     case 'error': return 'failed'
   }
 }
 
 function canAdvance(current: DeliveryState, incoming: DeliveryState): boolean {
   if (incoming === 'failed') {
-    // A failure can close a delivery that has not reached a visible or
-    // clicked state. Delayed errors cannot erase an observed success.
-    return current !== 'browser-shown' && current !== 'os-observed' && current !== 'clicked'
+    return current !== 'browser-shown' && current !== 'os-observed' && current !== 'clicked' && current !== 'webhook-sent'
   }
   return current === 'failed' || current === 'superseded' || stateRank[incoming] > stateRank[current]
 }
 
 function isIsoDate(value: string): boolean {
   return Number.isFinite(Date.parse(value))
+}
+
+function isDeliverySink(value: unknown): value is DeliverySink {
+  return value === 'browser' || value === 'webhook'
 }
 
 function isDeliveryState(value: unknown): value is DeliveryState {
@@ -107,6 +106,7 @@ function isDeliveryState(value: unknown): value is DeliveryState {
     || value === 'browser-shown'
     || value === 'os-observed'
     || value === 'clicked'
+    || value === 'webhook-sent'
     || value === 'failed'
     || value === 'superseded'
 }
@@ -116,7 +116,7 @@ function validEntry(input: unknown): input is PersistedDeliveryEntry {
   const value = input as PersistedDeliveryEntry
   const planned = value.state === 'planned'
   return /^[a-f0-9]{16}$/.test(value.logicalKeyHash)
-    && value.sink === 'browser'
+    && isDeliverySink(value.sink)
     && (value.attemptHash === undefined || /^[a-f0-9]{16}$/.test(value.attemptHash))
     && Array.isArray(value.attemptHashes)
     && (planned ? value.attemptHashes.length === 0 : value.attemptHashes.length > 0)
@@ -137,10 +137,7 @@ function validEntry(input: unknown): input is PersistedDeliveryEntry {
       || (Number.isSafeInteger(value.claimAttempts) && value.claimAttempts >= 0 && value.claimAttempts <= MAX_DELIVERY_ATTEMPTS))
 }
 
-/**
- * Bounded, privacy-safe delivery state. It records only hashes, enums and
- * timestamps, and treats delayed browser callbacks as idempotent transitions.
- */
+/** Bounded, privacy-safe delivery ledger coordinating browser tabs and webhook escalation. */
 export class DeliveryLedger {
   private readonly entries = new Map<string, PersistedDeliveryEntry>()
 
@@ -149,20 +146,16 @@ export class DeliveryLedger {
     return entry !== undefined && isComplete(entry.state)
   }
 
-  exhausted(verdictId: string, conditionGeneration: string, now = Date.now()): boolean {
-    const entry = this.entries.get(logicalHash(verdictId, conditionGeneration, 'browser'))
+  exhausted(verdictId: string, conditionGeneration: string, now = Date.now(), sink: DeliverySink = 'browser'): boolean {
+    const entry = this.entries.get(logicalHash(verdictId, conditionGeneration, sink))
     return entry !== undefined && !isComplete(entry.state) && (entry.claimAttempts ?? 0) >= MAX_DELIVERY_ATTEMPTS
       && (entry.claimExpiresAt === undefined || Date.parse(entry.claimExpiresAt) <= now)
   }
 
-  /**
-   * Atomically reserve one logical browser delivery for a short window.
-   * Only hashes, enums and timestamps cross the persistence boundary.
-   */
   claim(input: DeliveryClaimInput): DeliveryClaimResult {
     if (!isPrintable(input.verdictId)
       || !isPrintable(input.conditionGeneration)
-      || input.sink !== 'browser'
+      || !isDeliverySink(input.sink)
       || !isPrintable(input.clientInstance)) return { outcome: 'unavailable' }
     const claimedAt = input.claimedAt ?? new Date().toISOString()
     const claimedAtMs = Date.parse(claimedAt)
@@ -186,7 +179,6 @@ export class DeliveryLedger {
             ...(current.claimExpiresAt === undefined ? {} : { claimExpiresAt: current.claimExpiresAt }),
           }
         }
-        // A retry from the same tab is idempotent and may continue its claim.
         return {
           outcome: 'granted',
           logicalKeyHash,
@@ -245,16 +237,11 @@ export class DeliveryLedger {
     const sameAttempt = current.attemptHashes.includes(attemptHash)
     const currentTime = Date.parse(current.updatedAt)
     const incomingIsNewer = !Number.isFinite(currentTime) || observedAt >= currentTime
-    // A callback from an older browser attempt must not mutate a fresh
-    // planned claim (or invalidate its planned-entry shape) after another
-    // tab has taken over. The newer claimant remains authoritative.
     if (current.state === 'planned' && current.claimOwnerHash !== undefined && !incomingIsNewer) return
     const next = { ...current }
     if (!sameAttempt) {
       next.attempts = Math.min(MAX_ENTRIES, current.attempts + 1)
       next.attemptHashes = [...current.attemptHashes, attemptHash].slice(-16)
-      // A new attempt can reopen a failed/superseded logical delivery. A
-      // successful terminal state remains visible while the retry is tracked.
       if (incomingIsNewer && canAdvance(current.state, incomingState)) {
         next.state = incomingState
         next.attemptHash = attemptHash
@@ -308,12 +295,19 @@ export class DeliveryLedger {
 }
 
 function copyEntry(entry: PersistedDeliveryEntry): PersistedDeliveryEntry {
-  return { logicalKeyHash: entry.logicalKeyHash, sink: entry.sink, state: entry.state, attempts: entry.attempts,
-    attemptHashes: [...entry.attemptHashes], firstObservedAt: entry.firstObservedAt, updatedAt: entry.updatedAt,
+  return {
+    logicalKeyHash: entry.logicalKeyHash,
+    sink: entry.sink,
+    state: entry.state,
+    attempts: entry.attempts,
+    attemptHashes: [...entry.attemptHashes],
+    firstObservedAt: entry.firstObservedAt,
+    updatedAt: entry.updatedAt,
     ...(entry.attemptHash === undefined ? {} : { attemptHash: entry.attemptHash }),
     ...(entry.claimOwnerHash === undefined ? {} : { claimOwnerHash: entry.claimOwnerHash }),
     ...(entry.claimExpiresAt === undefined ? {} : { claimExpiresAt: entry.claimExpiresAt }),
-    ...(entry.claimAttempts === undefined ? {} : { claimAttempts: entry.claimAttempts }) }
+    ...(entry.claimAttempts === undefined ? {} : { claimAttempts: entry.claimAttempts }),
+  }
 }
 
 const MAX_CLAIM_MS = 5 * 60 * 1000
@@ -335,4 +329,5 @@ function isComplete(state: DeliveryState): boolean {
     || state === 'browser-shown'
     || state === 'os-observed'
     || state === 'clicked'
+    || state === 'webhook-sent'
 }

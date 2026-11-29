@@ -94,14 +94,6 @@ describe('DeepCanary Web contract', () => {
       expect(stateBody.status.workspace).not.toHaveProperty('wslPath')
       expect(stateBody.status.reconciliation).toMatchObject({ phase: 'unavailable', authoritative: false, verified: false })
       expect(state.headers.get('etag')).toMatch(/^W\/"dc-\d+"$/)
-      const supervisor = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/supervisor`)
-      expect(supervisor.status).toBe(200)
-      expect(await supervisor.json()).toMatchObject({
-        schemaVersion: 3,
-        supervisorSchemaVersion: 1,
-        status: { state: 'inactive', leaseHeld: false },
-        snapshot: { schemaVersion: 1, pending: expect.any(Array) },
-      })
       const unchanged = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/state`, { headers: { 'if-none-match': state.headers.get('etag') ?? '' } })
       expect(unchanged.status).toBe(304)
 
@@ -109,16 +101,16 @@ describe('DeepCanary Web contract', () => {
       expect(settings.status).toBe(405)
       expect(service.settings().maxInterruptsPerHour).toBe(3)
 
-      const actionPayload = { id: item?.id, action: 'feedback', useful: true, requestId: 'web-feedback-1', schemaVersion: 3,
+      const actionPayload = { id: item?.id, action: 'feedback', useful: true, requestId: 'web-feedback-1', schemaVersion: 4,
         expectedRevision: service.status().revision }
-      const oldClient = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/action`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...actionPayload, schemaVersion: 2 }) })
+      const oldClient = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/action`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...actionPayload, schemaVersion: 3 }) })
       expect(oldClient.status).toBe(409)
       const stale = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/action`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...actionPayload, expectedRevision: actionPayload.expectedRevision - 1 }) })
       expect(stale.status).toBe(409)
       const action = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/action`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(actionPayload) })
       expect(action.status).toBe(200)
       const actionBody = await action.json()
-      expect(actionBody).toMatchObject({ schemaVersion: 3, requestId: 'web-feedback-1', updated: true })
+      expect(actionBody).toMatchObject({ schemaVersion: 4, requestId: 'web-feedback-1', updated: true })
       const replay = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/action`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(actionPayload) })
       expect(replay.status).toBe(200)
       expect(await replay.json()).toEqual(actionBody)
@@ -128,28 +120,17 @@ describe('DeepCanary Web contract', () => {
       const dryRun = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/dry-run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ signal: { kind: 'HUMAN_APPROVAL_REQUIRED', authority: 'runtime', severityHint: 2 }, candidate: { notificationLevel: 'C1' } }) })
       expect(dryRun.status).toBe(200)
       expect(await dryRun.json()).toMatchObject({ mode: 'dry-run', readOnly: true, changed: true, candidate: { action: 'INBOX' } })
-      const outcome = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/outcome`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: item?.id, source: 'controlled', trialId: 'web-controlled-01', opened: true, acknowledged: true, feedback: 'useful', laterOutcome: 'continued', latencyBucket: 'under-1m' }) })
-      expect(outcome.status).toBe(200)
-      expect((await outcome.json()).receipt).toMatchObject({ source: 'controlled', trialId: 'web-controlled-01', feedback: 'useful' })
-      const outcomes = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/outcomes?source=controlled&trialId=web-controlled-01`)
-      expect(outcomes.status).toBe(200)
-      expect(await outcomes.json()).toMatchObject({ outcomeSchemaVersion: 1, count: 1 })
-      const deleted = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/outcomes/delete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'controlled', trialId: 'web-controlled-01' }) })
-      expect(deleted.status).toBe(200)
-      expect(await deleted.json()).toMatchObject({ outcomeSchemaVersion: 1, removed: 1, remaining: 0 })
-      const invalidDelete = await fetch(`http://127.0.0.1:${port}/api/dsh-deepcanary/outcomes/delete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
-      expect(invalidDelete.status).toBe(400)
-      const clientSource = await readFile(new URL('../src/client/index.ts', import.meta.url), 'utf8')
+      const clientSource = await readFile(new URL('../src/client/index.tsx', import.meta.url), 'utf8')
       expect(routes.has('/api/dsh-deepcanary/client.js')).toBe(false)
-      expect(clientSource).toContain('textContent')
+      expect(routes.has('/api/dsh-deepcanary/events')).toBe(true)
+      expect(routes.has('/api/dsh-deepcanary/webhook/test')).toBe(true)
       expect(clientSource).not.toContain('innerHTML')
+      expect(clientSource).toContain('sidebar.panellist')
       expect(clientSource).toContain('sidebar.footer.action')
       expect(clientSource).toContain('shell.overlay')
-      expect(clientSource).toContain('data-deepcanary-close')
-      expect(clientSource).toContain('ResizeHandle')
-      expect(clientSource).toContain('satisfies Record<keyof typeof zh, string>')
+      expect(clientSource).toContain('sidebar.session.row.leading')
       expect(injected).toHaveLength(0)
-      expect(routes.size).toBe(10)
+      expect(routes.size).toBe(8)
       // Lifetime is scoped by the public connection registry.
       expect(disposeRoutes).toBeUndefined()
       const legacy = await fetch(`http://127.0.0.1:${port}/dsh-deepcanary/health`)

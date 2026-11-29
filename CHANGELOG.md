@@ -2,6 +2,16 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.0-rc.1 — 2026-11-30
+
+- Baseline updated to DeepSeek Harness `>=0.2.2-rc.5` and Node.js `>=24.9.0`, dropping legacy compatibility paths for `0.2.1-rc.5` and `0.2.2-alpha.3` and removing `@deepseek-ai/dsh-client-ui-settings-plugins` for forward compatibility with `0.2.3+`.
+- Rebuilt the frontend in modular React TSX using DSH native theme tokens (`--dsw-alias-*` and `--dsh-font-*`), adding a native `sidebar.panellist` + `main` workspace view, a lightweight quick-peek slide-over drawer, ambient sidebar session row indicators, hover summaries, and a right-click context menu action.
+- Added real-time SSE delta streaming on `GET /api/dsh-deepcanary/events` with ETag fallback, eliminating the 3-second polling lag.
+- Added away-from-desk metadata-only Webhook escalation supporting Generic JSON, Feishu, DingTalk, WeCom, Bark, and ntfy with optional HMAC-SHA256 signatures, delay timers that cancel when handled locally, and a live `POST /api/dsh-deepcanary/webhook/test` verification endpoint.
+- Fixed time-zone enforcement in `quietHours.timeZone`, pure-read snapshot semantics without redundant disk writes, dynamic settings namespace resolution, and real host WebServer outage detection.
+- Upgraded `ContextDshAdapter` to O(1) incremental event folding on contiguous `session/event` sequences and indexed `AutomationTracker` lookups by session ID.
+- Removed experimental persistent supervisor scaffolding, dogfood/outcome telemetry subsystems, legacy YAML migration, and shipped source maps, reducing `lib/` footprint by more than 70%.
+
 ## 0.1.9-rc.1 — 2026-11-04
 
 - Install the current package through npm from Windows Desktop or WebUI. GitHub provides a downloadable package and checksum.

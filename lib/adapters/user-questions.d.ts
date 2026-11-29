@@ -8,4 +8,3 @@ export interface UserQuestionFacts {
 }
 /** Consume only identities/state from the host projection; never inspect question/answer content. */
 export declare function readUserQuestionFacts(registry: unknown, session: unknown, lastSeq: number | undefined): UserQuestionFacts | undefined;
-//# sourceMappingURL=user-questions.d.ts.map

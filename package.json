@@ -1,7 +1,7 @@
 {
   "name": "dsh-deepcanary",
-  "version": "0.1.9-rc.1",
-  "description": "Know when your DeepSeek Harness tasks need you. Local alerts, quiet notifications, and a task inbox.",
+  "version": "0.2.0-rc.1",
+  "description": "Know when your DeepSeek Harness tasks need you. Native task inbox, real-time local alerts, and away-from-desk webhook escalation.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -24,6 +24,7 @@
   },
   "files": [
     "lib",
+    "!lib/**/*.map",
     "cordis.patch.yml",
     "README.md",
     "README.zh-CN.md",
@@ -69,7 +70,8 @@
     "ai agent",
     "deepcanary",
     "task-inbox",
-    "notifications"
+    "notifications",
+    "webhook"
   ],
   "dsh": {
     "bundle": {
@@ -84,72 +86,51 @@
         "@deepseek-ai/dsh-client-ui-session",
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-renderer",
-        "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-settings-plugins"
+        "@deepseek-ai/dsh-client-ui-settings"
       ]
     }
   },
   "scripts": {
     "build": "node ./scripts/build.mjs",
-    "build:alpha13": "node ./scripts/build.mjs --alpha13",
-    "typecheck:alpha13": "node ./scripts/build.mjs --alpha13 --typecheck",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
+    "typecheck:host": "node ./scripts/build.mjs --host --typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
+    "clean": "node ./scripts/clean.mjs",
     "prepack": "node ./scripts/prepare-pack.mjs",
     "pack:check": "npm pack --dry-run --ignore-scripts",
-    "verify:environment": "node ./scripts/verify-environment.mjs",
-    "verify:artifact": "node ./scripts/release-artifact.mjs",
-    "verify:distribution": "node ./scripts/verify-distribution.mjs",
-    "quality:report": "npm run build && node ./scripts/generate-attention-quality-report.mjs",
-    "benchmark:attention": "npm run build && node ./scripts/benchmark-attention.mjs",
-    "outcomes:report": "npm run build && node ./scripts/generate-outcome-report.mjs",
-    "dogfood:report": "npm run build && node ./scripts/validate-dogfood.mjs",
-    "dogfood:merge": "npm run build && node ./scripts/merge-dogfood.mjs",
-    "dogfood:capture": "npm run build && node ./scripts/capture-dogfood-run.mjs",
-    "notification:evidence": "npm run build && node ./scripts/validate-notification-evidence.mjs",
-    "adapter:smoke": "npm run build && node ./scripts/adapter-alpha5-smoke.mjs",
-    "compatibility:alpha13": "node ./scripts/alpha13-compat-canary.mjs",
-    "supervisor:smoke": "npm run build && node ./scripts/supervisor-smoke.mjs",
-    "supervisor:soak": "npm run build && node ./scripts/supervisor-soak.mjs",
-    "supervisor:process": "npm run build && node ./scripts/supervisor-process-integration.mjs",
-    "supervisor:real-soak": "npm run build && node ./scripts/supervisor-real-soak.mjs",
-    "candidate:evaluate": "node ./scripts/evaluate-attention-candidate.mjs",
-    "replay:policy": "npm run build && node ./scripts/replay-attention-policy.mjs",
-    "gate:stable": "npm run build && node ./scripts/replay-attention-policy.mjs && node ./scripts/supervisor-smoke.mjs && node ./scripts/evaluate-stable-gates.mjs",
-    "gates:report": "npm run gate:stable",
-    "clean": "node ./scripts/clean.mjs",
-    "typecheck:host": "node ./scripts/build.mjs --host --typecheck",
     "adapter:host": "node ./scripts/adapter-contract.mjs",
     "background:host": "node ./scripts/background-contract.mjs",
     "reminders:host": "node ./scripts/reminders-contract.mjs",
     "settings:host": "node ./scripts/settings-contract.mjs",
     "connection:host": "node ./scripts/connection-contract.mjs",
+    "verify:docs": "node ./scripts/verify-docs.mjs",
+    "verify:distribution": "node ./scripts/distribution-audit.mjs",
     "verify:candidate": "node ./scripts/verify-candidate.mjs",
-    "verify:docs": "node ./scripts/verify-docs.mjs"
+    "freeze:release": "node ./scripts/freeze-local-candidate.mjs"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "3.18.6-alpha.2",
-    "js-yaml": "4.3.2"
+    "@deepseek-ai/schemastery": "^3.19.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.0.6-alpha.2",
-    "@deepseek-ai/dsh-agent": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-api-session-controller": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-client-connection": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-client-ui-context-menu": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-client-ui-session": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-client-ui-settings": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-client-ui-settings-plugins": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-host-webserver": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-session": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-settings": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-subagent": "0.2.2-alpha.3",
-    "@deepseek-ai/dsh-tools": "0.2.2-alpha.3",
-    "@deepseek-ai/schemastery": "3.18.6-alpha.2",
-    "@types/js-yaml": "4.0.9",
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-connection": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-context-menu": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-layout": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-session": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-theme": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-settings": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-subagent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "^3.19.0",
     "@types/node": "^22.0.0",
     "@types/react": "^18.3.12",
     "esbuild": "^0.21.5",
@@ -159,8 +140,8 @@
     "vitest": "^2.1.0"
   },
   "engines": {
-    "node": "^22.19.0 || >=24.0.0",
-    "dsh": "0.2.1-rc.5 || >=0.2.2-alpha.3"
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.2-rc.5"
   },
   "publishConfig": {
     "access": "public"

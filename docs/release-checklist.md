@@ -2,40 +2,31 @@
 
 [简体中文](release-checklist.zh-CN.md) · [Development](development.md)
 
-Each release has one reviewed source commit and one frozen package.
+Each release corresponds to one reviewed Git commit and one immutable frozen archive.
 
 ## Prepare
 
-1. Complete the intended changes and fix failures that affect them.
-2. Align the English and Chinese instructions, version identifiers, compatibility, and changelog.
-3. Run affected tests and the final candidate checks. Reuse valid results for unchanged inputs.
-4. Check documentation rendering, links, package contents, runtime dependencies, and pending Git changes for private material.
-5. Commit source, documentation, and generated `lib/`.
-6. Run `node scripts/freeze-local-candidate.mjs <version>`. Keep the tgz and manifest unchanged.
-7. Install the package on the supported hosts and confirm the loaded version after restart.
-
-Use the same file on alpha.3/RC5 × Web/Desktop. Identify the fixed source alpha.3 Desktop build as unsigned. For documentation changes, confirm package installation and loading while reusing earlier behavior checks with their original identities.
+1. Finish code changes, fix regressions, and run `npm run build` so `lib/` is in sync.
+2. Keep English and Chinese README, CHANGELOG, and `docs/` aligned with the current version.
+3. Run `npm run verify:candidate -- --runtime <path-to-0.2.2-rc.5>` and confirm typechecks, unit tests, docs, distribution audit, and all five host contracts pass.
+4. Commit reviewed source, documentation, and `lib/`.
+5. Run `node scripts/freeze-local-candidate.mjs <version>` once to create `output/releases/<version>/dsh-deepcanary-<version>.tgz` and its checksums.
+6. Install the frozen archive into isolated WebUI and Windows Desktop `0.2.2-rc.5` profiles and complete real-host checks.
 
 ## Publish to GitHub
 
-Push the reviewed commit and wait for its required CI jobs. Correct failures before creating the version tag.
-
-Create the tag at that commit. Prepare a GitHub release draft with concise English and Chinese notes, the frozen tgz, and its checksum file. Mark an RC version as a prerelease. Verify the uploaded asset before making the release public.
-
-Keep process logs, device records, authentication data, and local reports outside Git and release assets. Publish the plugin package, its checksum, and user documentation.
+Push the reviewed commit and verify that CI passes before creating the Git tag `v<version>`. Publish a GitHub Release with concise bilingual notes, the frozen `.tgz`, and `SHA256SUMS`. Mark `-rc.*` versions as prereleases.
 
 ## Publish to npm
 
-Choose the intended npm tags explicitly. Authenticate with an account that has package publication permission.
+Publish the exact frozen tarball with an explicit dist-tag:
 
 ```sh
-npm publish <frozen-file.tgz> --tag next --access public
+npm publish output/releases/<version>/dsh-deepcanary-<version>.tgz --tag next --access public
 ```
 
-Download the registry tarball into a separate directory and compare its SHA-256 and integrity with the frozen file. Update `latest` only when that channel is part of the release decision.
+Verify the published registry tarball SHA-256 against the frozen local file. Promote to `latest` only when explicitly intended.
 
-GitHub and npm can be published separately. Read the actual channel state before resuming an interrupted publication.
+## Community plugin catalog
 
-## Preserve versions
-
-A published version is immutable. Changes to package contents use a new version. Keep earlier package bytes locally and identify the checks that apply to each release.
+After a release is public on npm and GitHub, update the `dsh-deepcanary` entry in `dshworks/awesome-dsh-plugins` so `verifiedAgainst` and package metadata stay current.

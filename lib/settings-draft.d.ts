@@ -31,4 +31,3 @@ export declare class SettingsDraft<T extends object> {
     discard(): void;
     save(): Promise<boolean>;
 }
-//# sourceMappingURL=settings-draft.d.ts.map

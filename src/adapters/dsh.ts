@@ -13,7 +13,7 @@ export interface DeepCanaryEvent {
   type: 'session/created' | 'session/event' | 'session/disposed'
   session: unknown
   event?: unknown
-  /** Authoritative state attached to synthetic startup/reconciliation events. */
+  /** Authoritative state attached to startup/reconciliation and live events. */
   snapshot?: SessionSnapshot
 }
 
@@ -25,11 +25,8 @@ export interface SessionSnapshot {
   executionStartSeq?: number
   currentTurn?: number
   lastEventAt: number
-  /** Last event boundary that proves meaningful task progress. */
   lastMeaningfulAt?: number
-  /** The exact last existing event sequence observed in the DSH session log. */
   lastEventSeq?: number
-  /** Count of events in the authoritative snapshot; this is not a SessionSeq. */
   eventCount?: number
   running?: boolean
   turnState?: TurnState
@@ -39,7 +36,6 @@ export interface SessionSnapshot {
   humanNeededReason?: 'approval' | 'question'
   humanNeededSeq?: number
   humanWaits?: Array<{ humanActionRef: string; reason: 'approval' | 'question'; seq?: number; time: number }>
-  /** Watermark-checked public timed-question projection, metadata only. */
   userQuestions?: UserQuestionFacts
   toolFailures?: number
   sameToolFailures?: number
@@ -55,7 +51,6 @@ export interface RuntimeHealth {
   detail?: string
 }
 
-/** Stable boundary between DSH runtime facts and DeepCanary interpretation. */
 export interface DshAdapter {
   hostVersion: string
   start(): Promise<void>
@@ -91,13 +86,41 @@ interface SessionEventRecord {
   data?: unknown
 }
 
+/** Mutable fold accumulator enabling O(1) incremental session/event processing. */
+interface SessionFoldState {
+  sessionId: string
+  active: boolean
+  cwd?: string
+  createdAt: number
+  startedAt: number
+  executionStartSeq?: number
+  currentTurn?: number
+  lastEventAt: number
+  lastMeaningfulAt?: number
+  lastEventSeq?: number
+  eventCount?: number
+  running: boolean
+  turnState: TurnState
+  waitingForHuman: boolean
+  humanNeededReason?: 'approval' | 'question'
+  humanNeededSeq?: number
+  humanWaits: Map<string, NonNullable<SessionSnapshot['humanWaits']>[number]>
+  failures: ToolFailureState
+  contextCompactions: number
+  lastToolName?: string
+  activeToolCount: number
+  toolClass: ToolClass
+  activeTools: Map<string, string | undefined>
+}
+
 const MAX_RECONCILE_BUFFER = 4096
 
-/** Context-backed adapter used by the plugin host; all DSH event wiring lives here. */
+/** Context-backed adapter used by the plugin host; folds live events in O(1). */
 export class ContextDshAdapter implements DshAdapter {
   readonly hostVersion: string
   private readonly ctx: ContextLike
   private readonly listeners = new Set<(event: DeepCanaryEvent) => void>()
+  private readonly folds = new Map<string, SessionFoldState>()
   private readonly snapshots = new Map<string, SessionSnapshot>()
   private readonly runtimeHealth: () => Promise<RuntimeHealth>
   private readonly sessionStore: SessionStoreLike | undefined
@@ -125,10 +148,10 @@ export class ContextDshAdapter implements DshAdapter {
     this.hostVersion = options.hostVersion ?? process.env.DSH_VERSION ?? 'unknown'
     this.sessionStore = options.sessionStore ?? this.ctx.sessions ?? (this.ctx.get?.('sessions') as SessionStoreLike | undefined)
     this.runtimeHealth = options.runtimeHealth ?? (async () => ({
-      status: 'unknown',
-      authoritative: false,
+      status: typeof this.sessionStore?.list === 'function' ? 'healthy' : 'unknown',
+      authoritative: typeof this.sessionStore?.list === 'function',
       checkedAt: new Date().toISOString(),
-      detail: 'The composed DSH runtime does not expose a health provider to DeepCanary.',
+      ...(typeof this.sessionStore?.list === 'function' ? {} : { detail: 'Session store is unavailable in this host composition.' }),
     }))
   }
 
@@ -188,7 +211,7 @@ export class ContextDshAdapter implements DshAdapter {
   }
 
   private publishLive(event: DeepCanaryEvent): void {
-    const snapshot = applyEventToSnapshot(this.snapshots, event)
+    const snapshot = applyEventIncremental(this.folds, this.snapshots, event)
     if (snapshot !== undefined && event.type !== 'session/disposed') this.attachQuestionFacts(event.session, snapshot)
     const delivered: DeepCanaryEvent = snapshot === undefined ? event : { ...event, snapshot }
     for (const listener of this.listeners) listener(delivered)
@@ -227,55 +250,45 @@ export class ContextDshAdapter implements DshAdapter {
       }
       listedSessions = normalizeSessionList(await this.sessionStore!.list!())
       const baseline = new Map<string, number | undefined>()
-      const authoritative = new Map<string, { session: unknown; snapshot: SessionSnapshot }>()
+      const authoritative = new Map<string, { session: unknown; fold: SessionFoldState; snapshot: SessionSnapshot }>()
       const previouslyActive = new Set([...this.snapshots.values()]
         .filter(snapshot => snapshot.active)
         .map(snapshot => snapshot.sessionId))
       for (const session of listedSessions) {
-        const snapshot = snapshotFromSession(session, true)
-        if (snapshot === undefined || snapshot.eventCount === undefined) {
+        const folded = foldSessionFromScratch(session, true)
+        if (folded === undefined || folded.snapshot.eventCount === undefined) {
           throw new TypeError('A listed session has no readable, contiguous public snapshotEvents() history.')
         }
-        this.attachQuestionFacts(session, snapshot)
-        authoritative.set(snapshot.sessionId, { session, snapshot })
-        baseline.set(snapshot.sessionId, snapshot.eventCount)
+        this.attachQuestionFacts(session, folded.snapshot)
+        authoritative.set(folded.snapshot.sessionId, { session, fold: folded.fold, snapshot: folded.snapshot })
+        baseline.set(folded.snapshot.sessionId, folded.snapshot.eventCount)
       }
-      // Commit the baseline only when every listed member was readable. A
-      // partial read must not create a false disposal or authoritative empty set.
-      for (const { snapshot } of authoritative.values()) this.snapshots.set(snapshot.sessionId, snapshot)
+      for (const { fold, snapshot } of authoritative.values()) {
+        this.folds.set(snapshot.sessionId, fold)
+        this.snapshots.set(snapshot.sessionId, snapshot)
+      }
 
-      // SessionStore.list() is the authoritative live-session set. A session
-      // that was previously live and is now absent has converged to the
-      // disposal edge; publish that edge so the service can retain its
-      // summaries but mark live navigation unavailable, without a missed firehose
-      // event. This only runs after a successful authoritative read.
       for (const sessionId of previouslyActive) {
         if (authoritative.has(sessionId)) continue
         const previous = this.snapshots.get(sessionId)
         if (previous === undefined || !previous.active) continue
         const disposed = { ...previous, active: false }
         this.snapshots.set(sessionId, disposed)
+        const fold = this.folds.get(sessionId)
+        if (fold !== undefined) fold.active = false
         this.emit({ type: 'session/disposed', session: { id: sessionId }, snapshot: disposed })
       }
 
-      // Publish authoritative startup state while the incremental source is
-      // still buffered. This gives subscribers a complete baseline before any
-      // post-baseline event is released.
       for (const { session, snapshot } of authoritative.values()) {
         this.emit({ type: 'session/created', session, snapshot })
       }
 
       skippedBufferedEvents += this.drainBuffered(baseline)
 
-      // A second authoritative read closes the interval around the first
-      // snapshot. Events observed during this read remain in the buffer and
-      // are released through the same idempotent sequence check.
       const verifiedSessions = normalizeSessionList(await this.sessionStore!.list!())
       skippedBufferedEvents += this.drainBuffered(baseline)
       const verified = sameAuthoritativeSessionSet(verifiedSessions, authoritative.keys(), this.snapshots)
       this.reconciling = false
-      // Drain once more after switching the phase so an event delivered at the
-      // boundary becomes an ordinary live event rather than a lost edge.
       const trailing = this.bufferedEvents.splice(0)
       for (const event of trailing) this.publishLive(event)
       const status: ReconciliationStatus = {
@@ -294,10 +307,7 @@ export class ContextDshAdapter implements DshAdapter {
       }
       this.reconciliationStatus = status
       return { ...status }
-    } catch (error: unknown) {
-      // The event source remains useful if the optional authoritative list is
-      // temporarily unavailable. Release every buffered edge in order and
-      // expose the degraded identity to callers.
+    } catch {
       this.reconciling = false
       const buffered = this.bufferedEvents.splice(0)
       for (const event of buffered) this.publishLive(event)
@@ -326,7 +336,7 @@ export class ContextDshAdapter implements DshAdapter {
       const batch = this.bufferedEvents.splice(0)
       for (const event of batch) {
         if (isBaselineEvent(event, baseline)) {
-          applyEventToSnapshot(this.snapshots, event)
+          applyEventIncremental(this.folds, this.snapshots, event)
           skipped += 1
           continue
         }
@@ -388,7 +398,138 @@ function toolNameOf(data: Record<string, unknown>): string | undefined {
   return typeof data.name === 'string' ? data.name : typeof data.toolName === 'string' ? data.toolName : undefined
 }
 
-function snapshotFromSession(value: unknown, active: boolean): SessionSnapshot | undefined {
+function foldOneEvent(state: SessionFoldState, event: SessionEventRecord): void {
+  const type = typeof event.type === 'string' ? event.type : undefined
+  const time = numberValue(event.time)
+  const seq = safeInteger(event.seq)
+  if (time !== undefined) state.lastEventAt = time
+  if (seq !== undefined) {
+    state.lastEventSeq = Math.max(state.lastEventSeq ?? -1, seq)
+    if (state.eventCount !== undefined) state.eventCount = Math.max(state.eventCount, seq + 1)
+  }
+  if (event.ignorable === true || type === undefined) return
+  const data = isRecord(event.data) ? event.data : {}
+  const eventTurn = safeInteger(data.turn)
+  if (state.currentTurn !== undefined && eventTurn !== undefined && eventTurn < state.currentTurn) return
+  if (time !== undefined && isMeaningfulSessionEvent(type, data)) state.lastMeaningfulAt = time
+  if (type === 'turn/start') {
+    state.running = true
+    state.turnState = 'running'
+    state.waitingForHuman = false
+    delete state.humanNeededReason
+    delete state.humanNeededSeq
+    state.humanWaits.clear()
+    if (seq !== undefined) state.executionStartSeq = seq
+    if (eventTurn !== undefined) state.currentTurn = eventTurn
+    if (time !== undefined) state.startedAt = time
+    state.failures.toolFailures = 0
+    state.failures.sameToolFailures = 0
+    delete state.failures.lastFailedToolName
+    state.contextCompactions = 0
+    delete state.lastToolName
+    state.activeToolCount = 0
+    state.toolClass = 'unknown'
+    state.activeTools.clear()
+  }
+  const callId = toolCallIdOf(data)
+  const observedToolName = toolNameOf(data) ?? (callId === undefined ? state.lastToolName : state.activeTools.get(callId))
+  const humanRequested = type === 'approval/asked'
+    || data.humanNeeded === true
+    || data.requiresApproval === true
+    || (type === 'tool/call' && typeof observedToolName === 'string' && /^ask[_-]user[_-]question$/i.test(observedToolName))
+    || type === 'user-questions/request'
+  const humanResolved = type === 'approval/decided'
+    || type === 'user-questions/response'
+    || type === 'user-questions/answered'
+    || (type === 'tool/result' && typeof observedToolName === 'string' && /^ask[_-]user[_-]question$/i.test(observedToolName))
+    || data.humanNeeded === false
+    || data.requiresApproval === false
+  if (humanRequested) {
+    state.waitingForHuman = true
+    state.humanNeededReason = /ask[-_ ]?user|question|clarif/i.test(`${type} ${observedToolName ?? ''} ${String(data.kind ?? '')}`) ? 'question' : 'approval'
+    if (seq !== undefined) state.humanNeededSeq = seq
+    const ref = humanActionRef(state.sessionId, state.humanNeededReason === 'question' ? 'HUMAN_QUESTION_PENDING' : 'HUMAN_APPROVAL_REQUIRED', data, seq)
+    state.humanWaits.set(ref, { humanActionRef: ref, reason: state.humanNeededReason, ...(seq === undefined ? {} : { seq }), time: time ?? state.createdAt })
+  }
+  if (humanResolved) {
+    const reason = type === 'approval/decided' ? 'HUMAN_APPROVAL_REQUIRED' : 'HUMAN_QUESTION_PENDING'
+    const deletedExact = state.humanWaits.delete(humanActionRef(state.sessionId, reason, data))
+    if (callId === undefined && data.id === undefined) {
+      if (data.humanNeeded === false || data.requiresApproval === false) {
+        state.humanWaits.clear()
+      } else if (!deletedExact) {
+        const expectedWaitReason = type === 'approval/decided' ? 'approval' : 'question'
+        for (const [key, wait] of [...state.humanWaits.entries()]) {
+          if (wait.reason === expectedWaitReason) state.humanWaits.delete(key)
+        }
+      }
+    }
+    const remaining = [...state.humanWaits.values()].at(-1)
+    state.waitingForHuman = remaining !== undefined
+    if (remaining === undefined) {
+      delete state.humanNeededReason
+      delete state.humanNeededSeq
+    } else {
+      state.humanNeededReason = remaining.reason
+      if (remaining.seq === undefined) delete state.humanNeededSeq
+      else state.humanNeededSeq = remaining.seq
+    }
+  }
+  if (type === 'tool/call') {
+    if (callId === undefined || !state.activeTools.has(callId)) state.activeToolCount += 1
+    if (callId !== undefined) state.activeTools.set(callId, observedToolName)
+    state.toolClass = toolClassForName(observedToolName)
+    if (observedToolName !== undefined) state.lastToolName = observedToolName
+  }
+  if (type === 'tool/result') {
+    if (callId === undefined || state.activeTools.delete(callId)) state.activeToolCount = Math.max(0, state.activeToolCount - 1)
+    recordToolResult(state.failures, data, observedToolName)
+    if (state.activeToolCount === 0) state.toolClass = 'unknown'
+  }
+  if (state.activeToolCount === state.activeTools.size) state.toolClass = toolClassForActiveTools(state.activeTools.values())
+  if (type === 'compaction/start') state.contextCompactions += 1
+  if (type === 'turn/end') {
+    state.running = false
+    state.turnState = 'terminal'
+    state.activeToolCount = 0
+    state.toolClass = 'unknown'
+    state.activeTools.clear()
+    state.waitingForHuman = false
+    delete state.humanNeededReason
+    delete state.humanNeededSeq
+    state.humanWaits.clear()
+  }
+}
+
+function toSnapshot(state: SessionFoldState): SessionSnapshot {
+  return {
+    sessionId: state.sessionId,
+    active: state.active,
+    ...(state.cwd === undefined ? {} : { cwd: state.cwd }),
+    startedAt: state.startedAt,
+    ...(state.executionStartSeq === undefined ? {} : { executionStartSeq: state.executionStartSeq }),
+    ...(state.currentTurn === undefined ? {} : { currentTurn: state.currentTurn }),
+    lastEventAt: state.lastEventAt,
+    ...(state.lastMeaningfulAt === undefined ? {} : { lastMeaningfulAt: state.lastMeaningfulAt }),
+    ...(state.lastEventSeq === undefined ? {} : { lastEventSeq: state.lastEventSeq }),
+    ...(state.eventCount === undefined ? {} : { eventCount: state.eventCount }),
+    running: state.running,
+    turnState: state.turnState,
+    waitingForHuman: state.waitingForHuman,
+    humanWaits: [...state.humanWaits.values()],
+    activeToolCount: state.activeToolCount,
+    toolClass: state.toolClass,
+    ...(state.humanNeededReason === undefined ? {} : { humanNeededReason: state.humanNeededReason }),
+    ...(state.humanNeededSeq === undefined ? {} : { humanNeededSeq: state.humanNeededSeq }),
+    toolFailures: state.failures.toolFailures,
+    sameToolFailures: state.failures.sameToolFailures,
+    ...(state.failures.lastFailedToolName === undefined ? {} : { lastFailedToolName: state.failures.lastFailedToolName }),
+    contextCompactions: state.contextCompactions,
+    ...(state.lastToolName === undefined ? {} : { lastToolName: state.lastToolName }),
+  }
+}
+
+function foldSessionFromScratch(value: unknown, active: boolean): { fold: SessionFoldState; snapshot: SessionSnapshot } | undefined {
   const id = idOf(value)
   if (id === undefined) return undefined
   const session = isRecord(value) ? value : {}
@@ -398,139 +539,39 @@ function snapshotFromSession(value: unknown, active: boolean): SessionSnapshot |
   const events = allEvents?.slice(inherited)
   const now = Date.now()
   const createdAt = numberValue(header.createdAt) ?? now
-  let startedAt = createdAt
-  let executionStartSeq: number | undefined
-  let currentTurn: number | undefined
-  let lastEventAt = createdAt
-  let lastMeaningfulAt: number | undefined
-  let lastEventSeq: number | undefined
-  let running = false
-  let turnState: TurnState = 'unknown'
-  let waitingForHuman = false
-  let humanNeededReason: SessionSnapshot['humanNeededReason']
-  let humanNeededSeq: number | undefined
-  const humanWaits = new Map<string, NonNullable<SessionSnapshot['humanWaits']>[number]>()
-  const failures: ToolFailureState = { toolFailures: 0, sameToolFailures: 0 }
-  let contextCompactions = 0
-  let lastToolName: string | undefined
-  let activeToolCount = 0
-  let toolClass: ToolClass = 'unknown'
-  const activeTools = new Map<string, string | undefined>()
-  for (const event of events ?? []) {
-    const type = typeof event.type === 'string' ? event.type : undefined
-    const time = numberValue(event.time)
-    const seq = safeInteger(event.seq)
-    if (time !== undefined) lastEventAt = time
-    if (seq !== undefined) lastEventSeq = seq
-    if (event.ignorable === true || type === undefined) continue
-    const data = isRecord(event.data) ? event.data : {}
-    const eventTurn = safeInteger(data.turn)
-    if (currentTurn !== undefined && eventTurn !== undefined && eventTurn < currentTurn) continue
-    if (time !== undefined && isMeaningfulSessionEvent(type, data)) lastMeaningfulAt = time
-    if (type === 'turn/start') {
-      running = true
-      turnState = 'running'
-      waitingForHuman = false
-      humanNeededReason = undefined
-      humanNeededSeq = undefined
-      humanWaits.clear()
-      executionStartSeq = seq
-      currentTurn = eventTurn
-      startedAt = time ?? startedAt
-      failures.toolFailures = 0
-      failures.sameToolFailures = 0
-      delete failures.lastFailedToolName
-      contextCompactions = 0
-      lastToolName = undefined
-      activeToolCount = 0
-      toolClass = 'unknown'
-      activeTools.clear()
-    }
-    const callId = toolCallIdOf(data)
-    const observedToolName = toolNameOf(data) ?? (callId === undefined ? lastToolName : activeTools.get(callId))
-    const humanRequested = type === 'approval/asked'
-      || data.humanNeeded === true
-      || data.requiresApproval === true
-      || (type === 'tool/call' && typeof observedToolName === 'string' && /^ask[_-]user[_-]question$/i.test(observedToolName))
-      || type === 'user-questions/request'
-    const humanResolved = type === 'approval/decided'
-      || type === 'user-questions/response'
-      || type === 'user-questions/answered'
-      || (type === 'tool/result' && typeof observedToolName === 'string' && /^ask[_-]user[_-]question$/i.test(observedToolName))
-      || data.humanNeeded === false
-      || data.requiresApproval === false
-    if (humanRequested) {
-      waitingForHuman = true
-      humanNeededReason = /ask[-_ ]?user|question|clarif/i.test(`${type} ${observedToolName ?? ''} ${String(data.kind ?? '')}`) ? 'question' : 'approval'
-      humanNeededSeq = seq
-      const ref = humanActionRef(id, humanNeededReason === 'question' ? 'HUMAN_QUESTION_PENDING' : 'HUMAN_APPROVAL_REQUIRED', data, seq)
-      humanWaits.set(ref, { humanActionRef: ref, reason: humanNeededReason, ...(seq === undefined ? {} : { seq }), time: time ?? createdAt })
-    }
-    if (humanResolved) {
-      const reason = type === 'approval/decided' ? 'HUMAN_APPROVAL_REQUIRED' : 'HUMAN_QUESTION_PENDING'
-      humanWaits.delete(humanActionRef(id, reason, data))
-      // An explicit session-wide boundary is distinct from one call settling.
-      if (callId === undefined && data.id === undefined && (data.humanNeeded === false || data.requiresApproval === false)) humanWaits.clear()
-      const remaining = [...humanWaits.values()].at(-1)
-      waitingForHuman = remaining !== undefined
-      humanNeededReason = remaining?.reason
-      humanNeededSeq = remaining?.seq
-    }
-    if (type === 'tool/call') {
-      if (callId === undefined || !activeTools.has(callId)) activeToolCount += 1
-      if (callId !== undefined) activeTools.set(callId, observedToolName)
-      toolClass = toolClassForName(observedToolName)
-      if (observedToolName !== undefined) lastToolName = observedToolName
-    }
-    if (type === 'tool/result') {
-      if (callId === undefined || activeTools.delete(callId)) activeToolCount = Math.max(0, activeToolCount - 1)
-      recordToolResult(failures, data, observedToolName)
-      if (activeToolCount === 0) toolClass = 'unknown'
-    }
-    if (activeToolCount === activeTools.size) toolClass = toolClassForActiveTools(activeTools.values())
-    if (type === 'compaction/start') contextCompactions += 1
-    if (type === 'turn/end') {
-      running = false
-      turnState = 'terminal'
-      activeToolCount = 0
-      toolClass = 'unknown'
-      activeTools.clear()
-      waitingForHuman = false
-      humanNeededReason = undefined
-      humanNeededSeq = undefined
-      humanWaits.clear()
-    }
-  }
   const cwd = typeof header.cwd === 'string' && header.cwd.length > 0 ? header.cwd : undefined
-  const eventCount = allEvents?.length
-  return {
+  const state: SessionFoldState = {
     sessionId: id,
     active,
     ...(cwd === undefined ? {} : { cwd }),
-    startedAt,
-    ...(executionStartSeq === undefined ? {} : { executionStartSeq }),
-    ...(currentTurn === undefined ? {} : { currentTurn }),
-    lastEventAt,
-    ...(lastMeaningfulAt === undefined ? {} : { lastMeaningfulAt }),
-    ...(lastEventSeq === undefined && allEvents?.length ? { lastEventSeq: allEvents.length - 1 } : lastEventSeq === undefined ? {} : { lastEventSeq }),
-    ...(eventCount === undefined ? {} : { eventCount }),
-    running,
-    turnState,
-    waitingForHuman,
-    humanWaits: [...humanWaits.values()],
-    activeToolCount,
-    toolClass,
-    ...(humanNeededReason === undefined ? {} : { humanNeededReason }),
-    ...(humanNeededSeq === undefined ? {} : { humanNeededSeq }),
-    toolFailures: failures.toolFailures,
-    sameToolFailures: failures.sameToolFailures,
-    ...(failures.lastFailedToolName === undefined ? {} : { lastFailedToolName: failures.lastFailedToolName }),
-    contextCompactions,
-    ...(lastToolName === undefined ? {} : { lastToolName }),
+    createdAt,
+    startedAt: createdAt,
+    lastEventAt: createdAt,
+    ...(allEvents === undefined ? {} : { eventCount: allEvents.length }),
+    running: false,
+    turnState: 'unknown',
+    waitingForHuman: false,
+    humanWaits: new Map(),
+    failures: { toolFailures: 0, sameToolFailures: 0 },
+    contextCompactions: 0,
+    activeToolCount: 0,
+    toolClass: 'unknown',
+    activeTools: new Map(),
   }
+  for (const event of events ?? []) foldOneEvent(state, event)
+  if (state.lastEventSeq === undefined && allEvents?.length) state.lastEventSeq = allEvents.length - 1
+  return { fold: state, snapshot: toSnapshot(state) }
 }
 
-function applyEventToSnapshot(snapshots: Map<string, SessionSnapshot>, event: DeepCanaryEvent): SessionSnapshot | undefined {
+/**
+ * O(1) incremental fold on contiguous live session/event traffic.
+ * Falls back to full foldSessionFromScratch only on first sight or a sequence gap.
+ */
+function applyEventIncremental(
+  folds: Map<string, SessionFoldState>,
+  snapshots: Map<string, SessionSnapshot>,
+  event: DeepCanaryEvent,
+): SessionSnapshot | undefined {
   const id = idOf(event.session)
   if (id === undefined) return undefined
   if (event.snapshot !== undefined) {
@@ -538,31 +579,63 @@ function applyEventToSnapshot(snapshots: Map<string, SessionSnapshot>, event: De
     return event.snapshot
   }
   if (event.type === 'session/disposed') {
+    const fold = folds.get(id)
+    if (fold !== undefined) {
+      fold.active = false
+      const snapshot = toSnapshot(fold)
+      snapshots.set(id, snapshot)
+      return snapshot
+    }
     const previous = snapshots.get(id)
     const snapshot = previous === undefined
-      ? snapshotFromSession(event.session, false)
+      ? foldSessionFromScratch(event.session, false)?.snapshot
       : { ...previous, active: false }
     if (snapshot !== undefined) snapshots.set(id, snapshot)
     return snapshot
   }
-  const previous = snapshots.get(id)
-  const snapshot = snapshotFromSession(event.session, true) ?? (previous === undefined ? undefined : { ...previous })
-  if (snapshot !== undefined && event.type === 'session/event' && isRecord(event.event)) {
-    const occurredAt = numberValue(event.event.time)
-    const seq = safeInteger(event.event.seq)
-    const currentEvent = seq === undefined || snapshot.lastEventSeq === undefined || seq >= snapshot.lastEventSeq
-    if (occurredAt !== undefined && currentEvent) snapshot.lastEventAt = occurredAt
-    if (occurredAt !== undefined && currentEvent && isMeaningfulSessionEvent(
-      typeof event.event.type === 'string' ? event.event.type : '',
-      isRecord(event.event.data) ? event.event.data : {},
-    )) snapshot.lastMeaningfulAt = occurredAt
-    if (seq !== undefined) {
-      snapshot.lastEventSeq = Math.max(snapshot.lastEventSeq ?? -1, seq)
-      if (snapshot.eventCount !== undefined) snapshot.eventCount = Math.max(snapshot.eventCount, seq + 1)
+  if (event.type === 'session/created') {
+    const folded = foldSessionFromScratch(event.session, true)
+    if (folded !== undefined) {
+      folds.set(id, folded.fold)
+      snapshots.set(id, folded.snapshot)
+      return folded.snapshot
     }
+    return snapshots.get(id)
   }
-  if (snapshot !== undefined) snapshots.set(id, snapshot)
-  return snapshot
+
+  // session/event path: attempt O(1) incremental update first.
+  const existing = folds.get(id)
+  const record = isRecord(event.event) ? (event.event as SessionEventRecord) : undefined
+  const seq = record ? safeInteger(record.seq) : undefined
+  const contiguous = existing !== undefined && record !== undefined && (
+    seq === undefined
+    || existing.lastEventSeq === undefined
+    || seq === existing.lastEventSeq + 1
+  )
+  const duplicateOldSeq = existing !== undefined && seq !== undefined && existing.lastEventSeq !== undefined && seq <= existing.lastEventSeq
+  if (duplicateOldSeq) {
+    return snapshots.get(id)
+  }
+  if (contiguous && existing !== undefined && record !== undefined) {
+    existing.active = true
+    foldOneEvent(existing, record)
+    const snapshot = toSnapshot(existing)
+    snapshots.set(id, snapshot)
+    return snapshot
+  }
+
+  // First sight or sequence gap: rebuild authoritatively from session history if available.
+  const rebuilt = foldSessionFromScratch(event.session, true)
+  if (rebuilt !== undefined) {
+    if (record !== undefined && (seq === undefined || rebuilt.fold.lastEventSeq === undefined || seq > rebuilt.fold.lastEventSeq)) {
+      foldOneEvent(rebuilt.fold, record)
+    }
+    const snapshot = toSnapshot(rebuilt.fold)
+    folds.set(id, rebuilt.fold)
+    snapshots.set(id, snapshot)
+    return snapshot
+  }
+  return snapshots.get(id)
 }
 
 function isBaselineEvent(event: DeepCanaryEvent, baseline: ReadonlyMap<string, number | undefined>): boolean {
@@ -580,18 +653,19 @@ function sameAuthoritativeSessionSet(
   expectedIds: Iterable<string>,
   snapshots: ReadonlyMap<string, SessionSnapshot>,
 ): boolean {
-  const listed = new Map<string, SessionSnapshot>()
+  const listed = new Map<string, { eventCount: number; lastEventSeq?: number }>()
   for (const session of sessions) {
-    const snapshot = snapshotFromSession(session, true)
-    if (snapshot === undefined || snapshot.eventCount === undefined) return false
-    listed.set(snapshot.sessionId, snapshot)
+    const id = idOf(session)
+    const events = sessionEvents(session)
+    if (id === undefined || events === undefined) return false
+    listed.set(id, { eventCount: events.length, ...(events.length > 0 ? { lastEventSeq: events.length - 1 } : {}) })
   }
   const expected = new Set(expectedIds)
   if (listed.size !== expected.size) return false
   for (const id of expected) if (!listed.has(id)) return false
-  for (const [id, snapshot] of listed) {
+  for (const [id, meta] of listed) {
     const current = snapshots.get(id)
-    if (current === undefined || current.eventCount !== snapshot.eventCount || current.lastEventSeq !== snapshot.lastEventSeq) return false
+    if (current === undefined || current.eventCount !== meta.eventCount || current.lastEventSeq !== meta.lastEventSeq) return false
   }
   return true
 }

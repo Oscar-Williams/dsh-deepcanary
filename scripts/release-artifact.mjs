@@ -3,7 +3,6 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { verifyPublicationReceipt } from './verify-publication-receipt.mjs'
 
 export async function findReleaseReceipt(root, expected) {
   const directory = path.join(root, 'benchmark')
@@ -61,8 +60,9 @@ export async function resolveReleaseArtifact(root, expected, explicitPath) {
   if (manifest?.name !== expected.name || manifest?.version !== expected.version) throw new Error('Frozen artifact package name/version mismatch')
   const sha256 = createHash('sha256').update(bytes).digest('hex')
   const receipt = await findReleaseReceipt(root, expected)
-  if (receipt?.receiptType === 'publication') verifyPublicationReceipt(receipt, bytes, expected)
-  else if (receipt && (receipt.artifactSha256 ?? receipt.artifact?.sha256) !== sha256) throw new Error('Frozen artifact does not match the recorded receipt digest')
+  if (receipt && (receipt.artifactSha256 ?? receipt.artifact?.sha256) !== sha256) {
+    throw new Error('Frozen artifact does not match the recorded receipt digest')
+  }
   return { file, bytes, entries, sha256, sourceCommit: receipt?.sourceCommit ?? receipt?.pluginCommit ?? null }
 }
 

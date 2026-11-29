@@ -8,3 +8,12 @@ export function formatReasonMessage(template: string, fallback: string, params?:
   })) return fallback
   return template.replace(/\{(\w+)\}/g, (_match, key: string) => String(params![key]))
 }
+
+/** Interpolate simple {key} placeholders for UI strings. */
+export function formatMessageText(template: string, params?: Record<string, string | number | boolean>): string {
+  if (!params) return template
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => {
+    const value = params[key]
+    return value === undefined ? match : String(value)
+  })
+}

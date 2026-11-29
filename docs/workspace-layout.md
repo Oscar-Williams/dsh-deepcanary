@@ -2,31 +2,23 @@
 
 [简体中文](workspace-layout.zh-CN.md) · [Development](development.md)
 
-## Source and distribution
+## Source and build outputs
 
 | Directory | Contents |
 | --- | --- |
-| `src/` | Plugin service, providers, policy, persistence, and client source |
-| `test/` | Regressions and controlled fixtures |
-| `scripts/` | Build, host contract, package, and maintenance commands |
-| `lib/` | Generated distribution committed with source changes |
-| `assets/` | Public interface screenshots |
-| `docs/` | User and contributor documentation |
-| `benchmark/` | Regression inputs and schemas used by development tools |
-| `output/` | Ignored build output, candidate packages, and local reports |
+| `src/` | Plugin service, adapters, providers, deterministic core, host SSE/Webhook dispatchers, and modular TSX client |
+| `test/` | Unit tests, lifecycle regressions, and protocol checks |
+| `scripts/` | Build, host contract, distribution audit, browser smoke, and release freeze scripts |
+| `lib/` | Compiled output committed in sync with `src/`, with source maps excluded |
+| `assets/` | Public light/dark screenshots referenced by README |
+| `docs/` | Bilingual user, architecture, compatibility, and contributor documentation |
+| `benchmark/` | Deterministic policy regression inputs |
+| `output/` | Git-ignored frozen release archives and local verification reports |
 
-Use a separate DSH data directory for testing so it has its own profile, credentials, and reminder state.
+Keep DSH runtimes, test profiles, credentials, and daily user data outside this repository.
 
-## Versions
+## Runtime and package discipline
 
-The development host is DSH 0.2.2-alpha.3; RC5 is the compatibility host. The source pins and actual Desktop build identities are listed in [Compatibility](compatibility.md).
+Development and host verification target DeepSeek Harness `>=0.2.2-rc.5` with Node.js `>=24.9.0`. npm and `package-lock.json` manage repository dependencies, while each DSH profile uses the host's own package manager and runtime installation.
 
-npm and `package-lock.json` manage this repository. Host profiles use the package manager supplied by that host. Host services resolve from its own installation.
-
-## Packages
-
-Freeze the reviewed commit with synchronized `lib/`. Output goes to `output/releases/<version>/`. The local manifest binds the source commit, package contents, and checksums.
-
-A package file comparison establishes installed contents. A cold start establishes which version was loaded. Use the real application to verify changed behavior.
-
-Generated receipts, local paths, authentication links, and private samples stay in local output. Release assets contain the distributable package and its checksum.
+Freeze each release once into `output/releases/<version>/` from a clean commit and verify installed files against the frozen archive checksums.

@@ -144,6 +144,7 @@ export function registerTools(ctx: unknown, service: DeepCanaryService): string[
               enabled: { type: 'boolean' },
               start: { type: 'string', description: 'Start time in HH:MM format.' },
               end: { type: 'string', description: 'End time in HH:MM format.' },
+              timeZone: { type: 'string', description: 'Optional IANA time zone.' },
             },
           },
         },

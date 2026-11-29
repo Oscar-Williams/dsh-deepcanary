@@ -71,15 +71,22 @@ describe('DeepCanary attention navigation', () => {
 })
 
 describe('DeepCanary DSH client surface', () => {
-  it('declares the DSH client module and all four interaction gates', async () => {
+  it('declares the DSH 0.2.2+ native client slots and modular TSX architecture', async () => {
     const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
       exports?: Record<string, unknown>
       dsh?: { client?: { platform?: string; inject?: string[] } }
+      engines?: { dsh?: string; node?: string }
     }
-    const source = await readFile(new URL('../src/client/index.ts', import.meta.url), 'utf8')
+    const indexSource = await readFile(new URL('../src/client/index.tsx', import.meta.url), 'utf8')
+    const controllerSource = await readFile(new URL('../src/client/store/canary-controller.ts', import.meta.url), 'utf8')
+    const settingsSource = await readFile(new URL('../src/client/components/SettingsSection.tsx', import.meta.url), 'utf8')
+    const drawerSource = await readFile(new URL('../src/client/components/QuickPeekDrawer.tsx', import.meta.url), 'utf8')
+    const workspaceSource = await readFile(new URL('../src/client/components/InboxWorkspace.tsx', import.meta.url), 'utf8')
+    const enLocale = await readFile(new URL('../src/client/locales/en.ts', import.meta.url), 'utf8')
 
     expect(manifest.exports?.['./client']).toBe('./lib/client.js')
     expect(manifest.dsh?.client?.platform).toBe('web')
+    expect(manifest.engines?.dsh).toBe('>=0.2.2-rc.5')
     expect(manifest.dsh?.client?.inject).toEqual([
       '@deepseek-ai/dsh-client-locale',
       '@deepseek-ai/dsh-client-ui-layout',
@@ -88,41 +95,30 @@ describe('DeepCanary DSH client surface', () => {
       '@deepseek-ai/dsh-client-ui-sidebar',
       '@deepseek-ai/dsh-client-ui-renderer',
       '@deepseek-ai/dsh-client-ui-settings',
-      '@deepseek-ai/dsh-client-ui-settings-plugins',
     ])
-    expect(source).toContain('open: false')
-    expect(source).toContain('data-deepcanary-close')
-    expect(source).toContain('sidebar.footer.action')
-    expect(source).toContain('shell.overlay')
-    expect(source).toContain('role: \'separator\'')
-    expect(source).toContain('onPointerCancel')
-    expect(source).toContain('touch-action:none')
-    expect(source).toContain('aria-live\': \'polite\'')
-    expect(source).toContain('AUTO_OPEN_REASONS')
-    expect(source).toContain('panel.bodyLabel')
-    expect(source).toContain('satisfies Record<keyof typeof zh, string>')
-    expect(source).toContain('ctx.locale.register(NS, { zh, en })')
-    expect(source).toContain("ctx.slots.inject('settings.section'")
-    expect(source).toContain("ctx.slots.inject('settings.section.icon'")
-    expect(source).toContain('ctx.configForms.get<ClientSettings>(SETTINGS_NS)')
-    expect(source).toContain('ctx.configForms.whileServed')
-    expect(source).toContain('id: SETTINGS_NS')
-    expect(source).toContain('new SettingsDraft')
-    expect(source).toContain('requestId: makeRequestId()')
-    expect(source).toContain('positionSelectedAttention')
-    expect(source).toContain('handleNotificationClick')
-    expect(source).toContain('notificationTitle')
-    expect(source).toContain('claimNotificationBatch')
-    expect(source).toContain('ctx.sessions')
-    expect(source).toContain('sessions.list?.subscribe')
-    expect(source).toContain('scheduleFromSessionRevision')
-    expect(source).toContain('item.moreActions')
-    expect(source).toContain('item.suppressType')
-    expect(source).toContain('item.feedbackMenu')
-    expect(source).toContain('item.noSessionLink')
-    expect(source).toContain('pointermove')
-    expect(source).toContain('visibilitychange')
-    expect(source).toContain('notificationGeneration(item)')
-    expect(source).not.toContain('function SettingsForm')
+    expect(manifest.dsh?.client?.inject).not.toContain('@deepseek-ai/dsh-client-ui-settings-plugins')
+
+    expect(indexSource).toContain("ctx.slots.inject('sidebar.panellist'")
+    expect(indexSource).toContain("ctx.slots.inject('main'")
+    expect(indexSource).toContain("ctx.slots.inject('sidebar.footer.action'")
+    expect(indexSource).toContain("ctx.slots.inject('shell.overlay'")
+    expect(indexSource).toContain("ctx.slots.inject('sidebar.session.row.leading'")
+    expect(indexSource).toContain("ctx.slots.inject('sidebar.session.row.hover'")
+    expect(indexSource).toContain("ctx.slots.inject('settings.section'")
+    expect(indexSource).toContain("ctx.slots.inject('settings.section.icon'")
+    expect(indexSource).toContain('locale?.register')
+    expect(indexSource).toContain('ctx.configForms.whileServed')
+    expect(indexSource).not.toContain('innerHTML')
+
+    expect(controllerSource).toContain('text/event-stream')
+    expect(controllerSource).toContain('claimNotificationBatch')
+    expect(controllerSource).toContain('handleNotificationClick')
+    expect(controllerSource).toContain('sessions?.list?.subscribe')
+
+    expect(settingsSource).toContain('new SettingsDraft')
+    expect(settingsSource).toContain('webhook')
+    expect(drawerSource).toContain('data-deepcanary-panel')
+    expect(workspaceSource).toContain('data-deepcanary-close')
+    expect(enLocale).toContain('Record<LocaleKey, string>')
   })
 })

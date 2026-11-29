@@ -9,7 +9,7 @@ export interface DeepCanaryEvent {
     type: 'session/created' | 'session/event' | 'session/disposed';
     session: unknown;
     event?: unknown;
-    /** Authoritative state attached to synthetic startup/reconciliation events. */
+    /** Authoritative state attached to startup/reconciliation and live events. */
     snapshot?: SessionSnapshot;
 }
 export interface SessionSnapshot {
@@ -20,11 +20,8 @@ export interface SessionSnapshot {
     executionStartSeq?: number;
     currentTurn?: number;
     lastEventAt: number;
-    /** Last event boundary that proves meaningful task progress. */
     lastMeaningfulAt?: number;
-    /** The exact last existing event sequence observed in the DSH session log. */
     lastEventSeq?: number;
-    /** Count of events in the authoritative snapshot; this is not a SessionSeq. */
     eventCount?: number;
     running?: boolean;
     turnState?: TurnState;
@@ -39,7 +36,6 @@ export interface SessionSnapshot {
         seq?: number;
         time: number;
     }>;
-    /** Watermark-checked public timed-question projection, metadata only. */
     userQuestions?: UserQuestionFacts;
     toolFailures?: number;
     sameToolFailures?: number;
@@ -53,7 +49,6 @@ export interface RuntimeHealth {
     checkedAt: string;
     detail?: string;
 }
-/** Stable boundary between DSH runtime facts and DeepCanary interpretation. */
 export interface DshAdapter {
     hostVersion: string;
     start(): Promise<void>;
@@ -71,11 +66,12 @@ interface DshAdapterOptions {
 interface SessionStoreLike {
     list?: () => readonly unknown[] | Promise<readonly unknown[]>;
 }
-/** Context-backed adapter used by the plugin host; all DSH event wiring lives here. */
+/** Context-backed adapter used by the plugin host; folds live events in O(1). */
 export declare class ContextDshAdapter implements DshAdapter {
     readonly hostVersion: string;
     private readonly ctx;
     private readonly listeners;
+    private readonly folds;
     private readonly snapshots;
     private readonly runtimeHealth;
     private readonly sessionStore;
@@ -103,4 +99,3 @@ export declare class ContextDshAdapter implements DshAdapter {
     private drainBuffered;
 }
 export type { SessionEventLike, SessionLike };
-//# sourceMappingURL=dsh.d.ts.map

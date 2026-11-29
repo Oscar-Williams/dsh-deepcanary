@@ -6,7 +6,7 @@ Bug reports, documentation improvements, translations, and focused patches are w
 
 ## Set up
 
-Use Git, npm, and Node.js 24.9 or later. Develop against DSH `0.2.2-alpha.3` and check changes to DSH integration on `0.2.1-rc.5` as well.
+Use Git, npm, and Node.js 24.9 or later. Develop and test against DeepSeek Harness `>=0.2.2-rc.5`.
 
 ```sh
 git clone https://github.com/Oscar-Williams/dsh-deepcanary.git
@@ -22,7 +22,7 @@ Run the full suite before submitting. While working on a change, pass the releva
 
 ```sh
 npm test
-npm exec -- vitest run test/settings-migration.spec.ts
+npm exec -- vitest run test/v020-features.spec.ts
 npm run build
 ```
 

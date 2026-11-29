@@ -1,9 +1,8 @@
-import type { TaskContext } from './types.js';
+import type { InboxItem, SuppressibleReasonCode, TaskContext } from './types.js';
 import type { AutomationRun } from './adapters/automation.js';
 import type { BackgroundWatch } from './adapters/background-jobs.js';
 import type { PersistedDeliveryEntry } from './core/delivery.js';
 import type { PersistedDedupeEntry } from './core/dedupe.js';
-import type { InboxItem, SuppressibleReasonCode } from './types.js';
 export interface AttentionRuntimeState {
     policyVersion: string;
     dedupe: PersistedDedupeEntry[];
@@ -33,7 +32,6 @@ export declare class MetadataStore {
     save(items: readonly InboxItem[], backgroundWatches?: readonly BackgroundWatch[], runtime?: AttentionRuntimeState): Promise<void>;
 }
 export declare function isTaskContext(value: unknown): value is TaskContext;
-/** Durable, reason-code-only notification preferences. No session or workspace data is stored here. */
 export declare class SuppressionStore {
     readonly directory: string;
     readonly file: string;
@@ -41,4 +39,3 @@ export declare class SuppressionStore {
     load(): Promise<SuppressibleReasonCode[]>;
     save(reasonCodes: readonly SuppressibleReasonCode[]): Promise<void>;
 }
-//# sourceMappingURL=persistence.d.ts.map

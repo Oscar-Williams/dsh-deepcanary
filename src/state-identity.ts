@@ -1,10 +1,11 @@
-import { mkdir, readFile, writeFile, unlink, rename, rmdir } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile, unlink, rename, rmdir, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
-import { MetadataStore } from './persistence.js'
 
 export interface StateIdentity { directory: string; owner: string; profile?: string; home?: string }
+
+const STALE_TOMBSTONE_TTL_MS = 24 * 60 * 60 * 1000
 
 export function resolveStateIdentity(profile: { name: string; dir: string; home: string } | undefined, entry: string, custom: string): StateIdentity {
   if (!/^[a-zA-Z0-9_-]+$/.test(entry)) throw new Error('Invalid plugin instance identity')
@@ -28,6 +29,22 @@ export async function claimStateDirectory(identity: StateIdentity): Promise<void
   }
 }
 
+/** Reap stale lock tombstones older than 24 hours without touching active locks. */
+async function cleanupStaleTombstones(directory: string): Promise<void> {
+  try {
+    const entries = await readdir(directory, { withFileTypes: true })
+    const now = Date.now()
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !entry.name.startsWith('inbox-writer.stale-')) continue
+      const full = join(directory, entry.name)
+      const info = await stat(full).catch(() => undefined)
+      if (info !== undefined && now - info.mtimeMs >= STALE_TOMBSTONE_TTL_MS) {
+        await rm(full, { recursive: true, force: true }).catch(() => undefined)
+      }
+    }
+  } catch { /* best-effort cleanup */ }
+}
+
 /** Hold one writer for the complete Host lifecycle, including the last queued save. */
 export async function claimStateWriter(identity: StateIdentity): Promise<() => Promise<void>> {
   const file = join(identity.directory, 'inbox-writer.json')
@@ -38,7 +55,9 @@ export async function claimStateWriter(identity: StateIdentity): Promise<() => P
   const readOwner = async (target: string): Promise<typeof owner> => {
     const value = JSON.parse(await readFile(target, 'utf8')) as typeof owner
     if (value.owner !== identity.owner || !Number.isSafeInteger(value.pid) || value.pid <= 0
-      || typeof value.token !== 'string' || !/^[a-f0-9-]{36}$/.test(value.token)) throw new Error('Invalid DeepCanary writer identity; original lock preserved')
+      || typeof value.token !== 'string' || !/^[a-f0-9-]{36}$/.test(value.token)) {
+      throw new Error('Invalid DeepCanary writer identity; original lock preserved')
+    }
     return value
   }
   const alive = (pid: number): boolean => {
@@ -50,12 +69,10 @@ export async function claimStateWriter(identity: StateIdentity): Promise<() => P
   const removeOwnDirectory = async (target: string): Promise<void> => {
     try {
       if ((await readOwner(join(target, 'owner.json'))).token !== token) return
-      await unlink(join(target, 'owner.json')); await rmdir(target)
+      await unlink(join(target, 'owner.json'))
+      await rmdir(target)
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   }
-  // Publish a nonempty directory atomically. A stale directory is renamed to
-  // its own fixed, nonempty tombstone: a second stale reader cannot rename a
-  // replacement writer over that tombstone and steal the new claim.
   await mkdir(candidate)
   await writeFile(join(candidate, 'owner.json'), JSON.stringify(owner), { flag: 'wx', mode: 0o600 })
   try {
@@ -78,25 +95,11 @@ export async function claimStateWriter(identity: StateIdentity): Promise<() => P
       await claim()
     }
   } catch (error) { await removeOwnDirectory(lock); throw error }
+  void cleanupStaleTombstones(identity.directory)
   return async () => {
     const current = await readOwner(file)
     if (current.token !== token) throw new Error('DeepCanary writer ownership changed before release')
     await unlink(file)
     await removeOwnDirectory(lock)
   }
-}
-
-/** Desktop adopts legacy metadata only; navigation stays disabled until Host reconciliation. */
-export async function importLegacyInbox(identity: StateIdentity): Promise<void> {
-  if (identity.profile !== 'desktop' || !identity.home) return
-  const target = new MetadataStore(identity.directory)
-  const marker = join(identity.directory, 'legacy-inbox-import.json')
-  try { await readFile(marker); return } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
-  try { await readFile(target.file); return } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
-  const source = new MetadataStore(join(identity.home, 'dsh-deepcanary'))
-  if (source.directory === target.directory) return
-  const items = await source.load()
-  if (!items.length) return
-  await target.save(items.map(item => ({ ...item, targetAvailable: false })))
-  await writeFile(marker, JSON.stringify({ schemaVersion: 1, importedAt: new Date().toISOString() }), { flag: 'wx', mode: 0o600 })
 }

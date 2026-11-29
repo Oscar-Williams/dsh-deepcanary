@@ -1,31 +1,34 @@
-# DSH 公开接口
+# DSH 公开接口清单
 
-[English](dsh-surface-audit.md) · [架构](architecture.zh-CN.md)
+[English](dsh-surface-audit.md) · [架构说明](architecture.zh-CN.md)
 
-插件接入 DSH 0.2.2-alpha.3 和 0.2.1-rc.5，覆盖 WebUI 与 Windows 桌面版。契约测试通过 `DSH_RUNTIME` 选择实际安装的运行时。
+DeepCanary 面向 DeepSeek Harness `>=0.2.2-rc.5` 的 WebUI 与 Windows 桌面版，所有宿主契约脚本通过 `DSH_RUNTIME` 指定实际运行时目录执行验证。
 
-| 接口 | DeepCanary 用途 |
+| 宿主接口 | DeepCanary 用途 |
 | --- | --- |
-| 会话存储与生命周期 | 读取快照、序列边界、轮次结果及保留的会话身份 |
-| 问答与审批投影 | 跟踪每个人工事项及其权威结束状态 |
-| Job Registry | 观察原生归属、生命周期、输出计数和结束状态 |
-| Agent 与子任务事件 | 关联父子关系和执行失败 |
-| 自动化 | 关联调度发生项、投递、目标会话及已接收执行 |
-| Settings 与 ConfigForm | 读取配置，按预期 revision 提交事务 |
-| Connection Fetch | 注册鉴权路由，限制请求体并随所有者释放 |
-| 会话导航 | 核验当前目录中的目标并打开对应会话 |
-| UI 扩展槽位 | 注册收件箱、侧边栏入口和设置 |
-| alpha.3 上下文菜单与图标 | 注册鼠标与键盘菜单、设置导航图标 |
-| Cordis effects | 释放注册项并等待尚未完成的状态写入 |
+| Session 存储与生命周期 | 连续 `session/event` 增量折叠、启动期 `snapshotEvents()` 对账、轮次结束态与会话标识保留 |
+| 用户提问与审批投影 | 权威追踪阻塞中的人工交互及其精确关闭条件 |
+| Job Registry | 观测后台任务归属、运行状态、活跃时间戳与结束态 |
+| Agent 与子代理事件 | 关联父子会话与终端执行异常 |
+| Automation 计划目录 | 按会话索引关联定时触发交付与实际执行轮次 |
+| Settings 与 ConfigForm | 读取动态配置并提交带版本号校验的设置变更事务 |
+| Connection Fetch | 注册受宿主认证保护的 `/api/dsh-deepcanary/*` 接口与 SSE 流，限制写入体上限为 32,000 字节 |
+| Session 导航服务 | 校验当前会话目录目标并切换到对应 DSH 会话 |
+| 原生界面插槽 | `sidebar.panellist`、`main`、`sidebar.footer.action`、`shell.overlay`、`sidebar.session.row.leading`、`sidebar.session.row.hover`、`settings.section` 与 `settings.section.icon` |
+| 统一右键菜单 | 通过 `contextMenus.register` 为会话行提供快捷查看入口 |
+| Cordis 生命周期 Effect | 随插件卸载自动清理订阅、定时器并刷盘待写状态 |
 
-RC5 通过公开扩展槽位提供对应操作。alpha.3 可选服务按能力加载，随所有者释放。
+插件刻意移除了 `@deepseek-ai/dsh-client-ui-settings-plugins`，以直接兼容在 DSH `0.2.3-alpha.3` 中删除该包的宿主。
 
-## 通信
+## HTTP 与 SSE 传输层
 
-`/api/dsh-deepcanary/` 路由使用宿主鉴权的 Connection Fetch 注册表。写请求体上限为 32,000 字节。客户端使用相对地址、请求身份、revision 检查和通知代次。
+所有 `/api/dsh-deepcanary/` 路由均通过宿主认证的 `connection.fetch.register` 注册：
 
-桌面版通过 `dsh-app://app` 来源转发相同路径。通知与导航使用公开渲染进程能力。完全退出桌面应用会停止宿主和渲染进程。
+- `GET /api/dsh-deepcanary/state`：支持弱 ETag 协商
+- `GET /api/dsh-deepcanary/events`：实时推送 SSE 版本增量事件
+- `GET /api/dsh-deepcanary/settings` 与 `GET /api/dsh-deepcanary/health`
+- `GET /api/dsh-deepcanary/explain` 与 `POST /api/dsh-deepcanary/dry-run`
+- `POST /api/dsh-deepcanary/action`：使用协议版本 4 校验请求标识与版本号
+- `POST /api/dsh-deepcanary/webhook/test`：执行纯元数据 Webhook 连通性校验
 
-## 更新接入
-
-检查插件所用公开接口的变化，在新运行时中执行受影响的契约测试，并在应用内检查改变的行为。完成这些检查后才扩大已测试范围。源码固定版本和已测试桌面构建见 [兼容性](compatibility.zh-CN.md)。
+Windows 桌面版经由 `dsh-app://app` 来源复用完全相同的认证路由。
