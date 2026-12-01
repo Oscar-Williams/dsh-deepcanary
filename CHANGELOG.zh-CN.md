@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md)
 
+## 0.2.0-rc.3 — 2026-12-01
+
+- 全面优化 `README.md` 与 `README.zh-CN.md`，补齐核心能力总览、分级与工作流说明、快捷键对照、纯元数据 Webhook 载荷示例及开发者接口参考表，并更新浅色主视图、深色快速预览抽屉与原生设置页三组双语高清截图，确保 GitHub 与 npm 页面均正常展示。
+- 按用户与开发者视角重组 `docs/README.md` 和 `docs/README.zh-CN.md`，并在中英文架构文档中补充 Mermaid 数据流架构图。
+- 修复 `scripts/distribution-audit.mjs` 在 `npm pack --dry-run` 下继承环境变量导致打包校验失败的问题，并加固 `scripts/ci-browser-smoke.mjs` 在全新 DSH profile 下对引导弹窗的关闭逻辑。
+
 ## 0.2.0-rc.2 — 2026-12-01
 
 - 将 `quietHours.timeZone` 与 `webhook.url` 的配置校验由带闭包的 `Schema.transform` 替换为纯可序列化的 Schemastery 正则约束，修复设置页在刷新页面后因客户端反序列化失败回退为默认值的问题。

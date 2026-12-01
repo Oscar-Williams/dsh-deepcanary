@@ -3,21 +3,25 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 export async function browserSmoke(page, expectedVersion, options = {}) {
+  // Wait for app hydration before dismissing any fresh-profile DSH onboarding modals.
+  const trigger = page.locator('[data-deepcanary-trigger]')
+  const drawer = page.locator('[data-deepcanary-panel]')
+  await trigger.waitFor({ state: 'visible', timeout: 30000 })
+
   if (options.freshProfile !== false) {
-    const welcome = page.getByRole('dialog', { name: /Preview Notice|预览版说明/i })
-    if (await welcome.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await welcome.getByRole('button', { name: /^(继续|continue)$/i }).click()
-      await welcome.waitFor({ state: 'hidden', timeout: 15000 })
-    }
-    const credential = page.getByRole('dialog', { name: /Get started|开始使用/i })
-    if (await credential.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await credential.getByRole('button', { name: /^(Close|关闭)$/i }).click()
-      await credential.waitFor({ state: 'hidden', timeout: 15000 })
-    }
-    const apiKey = page.getByRole('dialog', { name: /Add an API key to get started|添加一个 API key 开始使用/i })
-    if (await apiKey.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await apiKey.getByRole('button', { name: /Configure later|稍后配置/i }).click()
-      await apiKey.waitFor({ state: 'hidden', timeout: 15000 })
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const dialog = page.locator('[role="dialog"]').first()
+      if (!(await dialog.isVisible({ timeout: attempt === 0 ? 4000 : 1200 }).catch(() => false))) break
+      const dismissBtn = dialog.getByRole('button', {
+        name: /^(继续|continue|close|关闭|skip|跳过|later|configure later|稍后配置|知道了|got it|ok|确定|done|完成)$/i,
+      }).first()
+      if (await dismissBtn.isVisible({ timeout: 500 }).catch(() => false)) {
+        await dismissBtn.click()
+      } else {
+        await page.keyboard.press('Escape')
+      }
+      await dialog.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => undefined)
+      await page.waitForTimeout(300)
     }
   }
 
@@ -37,9 +41,6 @@ export async function browserSmoke(page, expectedVersion, options = {}) {
   }
 
   // Test lightweight quick-peek drawer trigger + Escape + focus return
-  const trigger = page.locator('[data-deepcanary-trigger]')
-  const drawer = page.locator('[data-deepcanary-panel]')
-  await trigger.waitFor({ state: 'visible', timeout: 30000 })
   await trigger.click()
   await drawer.waitFor({ state: 'visible', timeout: 10000 })
   if (await drawer.getAttribute('role') !== 'dialog') throw new Error('drawer dialog role missing')

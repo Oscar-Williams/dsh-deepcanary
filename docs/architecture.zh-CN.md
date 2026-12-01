@@ -4,6 +4,18 @@
 
 DeepCanary 按数据流划分为宿主适配层、信号提取层、确定性判定核心、投递策略层和原生前端视图。适配层读取 DSH 公开状态，核心层统一计算告警等级与动作，前端通过认证接口与 SSE 实时同步展示。
 
+```mermaid
+flowchart LR
+  Host["DSH 宿主运行时"] --> Adapters["适配层 (会话 / 子代理 / 作业 / 提问)"]
+  Adapters --> Core["确定性核心 (判定 / 去重 / 投递策略)"]
+  Core --> Store["MetadataStore (原子写入与单写者锁)"]
+  Core --> Bus["CanaryEventBus (SSE 实时流)"]
+  Core --> Webhook["WebhookDispatcher (离席延迟升级)"]
+  Store --> Routes["已认证路由 (/api/dsh-deepcanary/*)"]
+  Bus --> Client["CanaryController 与原生 React TSX 视图"]
+  Routes --> Client
+```
+
 ## 任务标识与增量状态归约
 
 每条受监控任务拥有独立的 `taskRef` 与 `executionGeneration`。子代理父子关系和后台作业归属用于关联上下文，而 fork 会话保留独立身份；每次人工审批或提问拥有独立的 `humanActionRef`，互不误关。

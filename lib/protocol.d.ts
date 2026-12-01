@@ -1,6 +1,6 @@
 /** Single source of truth for plugin identity, protocol version, and HTTP routes. */
 export declare const PLUGIN_NAME = "dsh-deepcanary";
-export declare const PLUGIN_VERSION = "0.2.0-rc.2";
+export declare const PLUGIN_VERSION = "0.2.0-rc.3";
 export declare const DEFAULT_SETTINGS_NAMESPACE = "deepcanary";
 /** Version of the browser-facing state and action contract. */
 export declare const ATTENTION_PROTOCOL_VERSION: 4;

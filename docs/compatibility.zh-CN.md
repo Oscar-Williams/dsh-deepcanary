@@ -2,7 +2,7 @@
 
 [English](compatibility.md) · [安装说明](../README.zh-CN.md#安装)
 
-DeepCanary **0.2.0-rc.2** 使用同一个发布包同时支持 WebUI 与 Windows 桌面版。
+DeepCanary **0.2.0-rc.3** 使用同一个发布包同时支持 WebUI 与 Windows 桌面版。
 
 | DSH 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
 | --- | --- | --- | --- |

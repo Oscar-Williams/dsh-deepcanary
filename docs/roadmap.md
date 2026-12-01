@@ -4,7 +4,7 @@
 
 DeepCanary helps developers run long-lived DeepSeek Harness sessions reliably, surface blocking requests immediately, and return to the exact task without noise.
 
-## Delivered in 0.2.0-rc.1
+## Delivered in 0.2.0-rc.1 – 0.2.0-rc.3
 
 - Upgraded baseline to DeepSeek Harness `>=0.2.2-rc.5` and Node.js `>=24.9.0` while remaining forward-compatible with `0.2.3-alpha.3+` client settings.
 - Rebuilt the client in modular React TSX using DSH native theme tokens, adding a native `sidebar.panellist` + `main` workspace view, quick-peek drawer, sidebar session row status dots, hover summaries, and context menu integration.

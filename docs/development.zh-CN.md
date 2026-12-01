@@ -55,7 +55,7 @@ npm run verify:distribution
 提交源码、文档与 `lib/` 后，冻结 `package.json` 对应的发布包：
 
 ```sh
-node scripts/freeze-local-candidate.mjs 0.2.0-rc.2
+node scripts/freeze-local-candidate.mjs 0.2.0-rc.3
 ```
 
 产物与校验文件保存在 `output/releases/<version>/` 下且不纳入 Git 版本控制，发布流程见[发布清单](release-checklist.zh-CN.md)。

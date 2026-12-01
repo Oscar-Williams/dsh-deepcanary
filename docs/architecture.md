@@ -4,6 +4,18 @@
 
 Public DSH facts flow through adapters, providers, a deterministic attention core, delivery policy, and the client workspace. Adapters observe host state, the core classifies urgency and action, and the client renders state over authenticated routes and SSE.
 
+```mermaid
+flowchart LR
+  Host["DSH Host Runtime"] --> Adapters["Adapters (Session, Subagent, Jobs, Questions)"]
+  Adapters --> Core["Deterministic Core (Judge, Dedupe, Policy)"]
+  Core --> Store["MetadataStore (Atomic JSON + Lock)"]
+  Core --> Bus["CanaryEventBus (SSE /events)"]
+  Core --> Webhook["WebhookDispatcher (Delayed Escalation)"]
+  Store --> Routes["Authenticated API (/api/dsh-deepcanary/*)"]
+  Bus --> Client["CanaryController + Native React TSX Workspace"]
+  Routes --> Client
+```
+
 ## Task identity
 
 Each tracked task carries a `taskRef` and an `executionGeneration`. Native subagent parentage and local job ownership group related work, while forked sessions maintain independent identity. Each human wait has a unique `humanActionRef` so resolving one approval cannot close another.

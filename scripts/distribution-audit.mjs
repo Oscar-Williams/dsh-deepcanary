@@ -110,7 +110,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-dist-audit-'))
   try {
     const npmCli = process.env.npm_execpath ?? path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
-    execFileSync(process.execPath, [npmCli, 'pack', '--ignore-scripts', '--pack-destination', tmpDir], { cwd: root, windowsHide: true, stdio: 'pipe' })
+    execFileSync(process.execPath, [npmCli, 'pack', '--ignore-scripts', '--pack-destination', tmpDir], {
+      cwd: root,
+      windowsHide: true,
+      stdio: 'pipe',
+      env: { ...process.env, npm_config_dry_run: 'false' },
+    })
     const tgz = path.join(tmpDir, `${manifest.name}-${manifest.version}.tgz`)
     const bytes = await readFile(tgz)
     const scanner = contentScanner()

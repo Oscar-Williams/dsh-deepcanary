@@ -2,6 +2,12 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.0-rc.3 — 2026-12-01
+
+- Rewrote `README.md` and `README.zh-CN.md` with structured capability tables, workflow guides, keyboard shortcut tables, webhook payload examples, authenticated API reference tables, and fresh bilingual light/dark/settings screenshots hosted for both GitHub and npm rendering.
+- Reorganized `docs/README.md` and `docs/README.zh-CN.md` by user vs developer audience and added Mermaid data-flow diagrams to `docs/architecture.md` and `docs/architecture.zh-CN.md`.
+- Fixed CI `npm pack --dry-run` environment inheritance in `scripts/distribution-audit.mjs` and hardened fresh-profile DSH onboarding modal dismissal in `scripts/ci-browser-smoke.mjs`.
+
 ## 0.2.0-rc.2 — 2026-12-01
 
 - Replaced closure-capturing `Schema.transform` definitions on `quietHours.timeZone` and `webhook.url` with JSON-serializable Schemastery patterns so `dsh-client-ui-settings` decodes persisted settings reliably across reloads in both WebUI and Electron Desktop without `eval` or `ReferenceError`.

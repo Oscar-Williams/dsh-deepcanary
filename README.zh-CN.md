@@ -1,47 +1,86 @@
-<h1 align="center">DeepCanary</h1>
+<div align="center">
 
-<p align="center">面向 DeepSeek Harness 的任务收件箱、实时本地提醒与离席 Webhook 升级插件。</p>
+# DeepCanary
 
-<p align="center">
-  <a href="https://www.npmjs.com/package/dsh-deepcanary"><img src="https://img.shields.io/npm/v/dsh-deepcanary/latest?label=npm&amp;color=2563eb" alt="npm 版本"></a>
-  <a href="https://github.com/Oscar-Williams/dsh-deepcanary/actions/workflows/ci.yml"><img src="https://github.com/Oscar-Williams/dsh-deepcanary/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.5-2563eb" alt="DSH 兼容性"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2563eb" alt="MIT 许可证"></a>
+**面向 DeepSeek Harness 的原生任务收件箱、实时本地提醒与离席 Webhook 升级插件。**
+
+<p>
+  <a href="https://www.npmjs.com/package/dsh-deepcanary"><img src="https://img.shields.io/npm/v/dsh-deepcanary/latest?label=npm&amp;style=flat&amp;color=2563eb" alt="npm 版本"></a>
+  <a href="https://github.com/Oscar-Williams/dsh-deepcanary/actions/workflows/ci.yml"><img src="https://github.com/Oscar-Williams/dsh-deepcanary/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI 状态"></a>
+  <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.5-2563eb?style=flat" alt="DSH 兼容性"></a>
+  <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/Node-%3E%3D24.9.0-2563eb?style=flat" alt="Node.js 要求"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a?style=flat" alt="MIT 许可证"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <a href="docs/README.zh-CN.md">文档目录</a> · <a href="CHANGELOG.zh-CN.md">更新记录</a> · <a href="https://github.com/Oscar-Williams/dsh-deepcanary/releases">版本下载</a></p>
+<p>
+  <a href="README.md">English</a> ·
+  <strong>简体中文</strong> ·
+  <a href="docs/README.zh-CN.md">文档目录</a> ·
+  <a href="CHANGELOG.zh-CN.md">更新记录</a> ·
+  <a href="https://github.com/Oscar-Williams/dsh-deepcanary/releases">版本下载</a> ·
+  <a href="https://www.npmjs.com/package/dsh-deepcanary">npm</a>
+</p>
 
-DeepCanary 将 DeepSeek Harness 中的任务状态归类为**待处理**、**稍后**和**动态**。当后台或长时任务需要你审批或回答问题时，插件会在侧边栏标记会话、在原生主视图中集中呈现、发送浏览器或桌面通知，并在超时未处理时通过 Webhook 将纯元数据提醒推送到手机或即时通讯工具。
+</div>
 
-<p align="center"><img src="assets/deepcanary-panel-zh.png" width="880" alt="DeepCanary 原生主视图任务列表与详情"></p>
+DeepCanary 持续跟踪 DeepSeek Harness 中的运行会话、子代理、提问审批和后台任务，减少你在多个会话标签页之间反复切换巡检的成本。当任务因等待审批或提问而阻塞时，插件会在原生主视图集中展示、在侧边栏标出对应会话、发送本地通知，并可在离席超时未处理时向外部 Webhook 发送脱敏提醒，同时确保提示词与凭据始终留在本地。
 
-[安装](#安装) · [使用](#使用) · [通知与 Webhook](#通知与-webhook) · [更新与卸载](#更新与卸载) · [兼容性](#兼容性) · [常见问题](#常见问题) · [隐私与安全](#隐私与安全) · [参与开发](#参与开发) · [致谢](#致谢) · [许可证](#许可证)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Oscar-Williams/dsh-deepcanary/main/assets/deepcanary-panel-zh.png" width="900" alt="DeepCanary 原生主视图展示待处理任务、处理审批跳转按钮与判定依据">
+</p>
+
+<p align="center">
+  <a href="#核心能力">核心能力</a> ·
+  <a href="#安装">安装</a> ·
+  <a href="#日常使用">日常使用</a> ·
+  <a href="#通知与-webhook">通知与 Webhook</a> ·
+  <a href="#开发者指南">开发者指南</a> ·
+  <a href="#更新与卸载">更新与卸载</a> ·
+  <a href="#兼容性">兼容性</a> ·
+  <a href="#常见问题">常见问题</a> ·
+  <a href="#隐私与安全">隐私与安全</a>
+</p>
+
+---
+
+## 核心能力
+
+| 能力维度 | 说明 |
+| --- | --- |
+| **确定性告警分级** | 基于 DSH 公开运行时状态将任务信号归类为 **C3** 阻塞待办、**C2** 失败或停滞、**C1** 常规动态与 **C0** 健康运行。 |
+| **原生 DSH 界面集成** | 接入 DSH `0.2.2+` 原生双栏主视图、侧边栏底部快速预览抽屉、会话列表状态点、悬停摘要及会话右键菜单。 |
+| **多标签页实时 SSE 同步** | 通过 `GET /api/dsh-deepcanary/events` 推送版本增量事件并保留 ETag 兜底，多个窗口间即时同步状态变更。 |
+| **时区免打扰与打断预算** | 支持按 IANA 时区执行静默时段和每小时 C2 打断上限控制，同时保障权威 C3 阻塞事项及时送达。 |
+| **离席纯元数据 Webhook** | 超时未处理的 C3 或 C2 以上事项可自动升级至通用 JSON、飞书、钉钉、企业微信、Bark 或 ntfy，支持 HMAC-SHA256 签名。 |
+| **严格本地隐私边界** | 提示词、对话正文、工具参数、原始报错和凭据绝不写入插件状态文件，也绝不外发至通知或 Webhook。 |
+
+---
 
 ## 安装
 
-DeepCanary **0.2.0-rc.2** 面向 DeepSeek Harness `>=0.2.2-rc.5`，同时支持 WebUI 与 Windows 桌面版。WebUI 需要 Node.js `>=24.9.0`，Windows 桌面版自带运行时。宿主安装步骤参见 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
+DeepCanary **0.2.0-rc.3** 使用同一个发布包同时适配 **Windows 桌面版** 与 **WebUI**，要求 DeepSeek Harness `>=0.2.2-rc.5`。WebUI 需要 Node.js `>=24.9.0`，Windows 桌面版自带运行环境。尚未安装宿主时请先参考 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
 
 ### Windows 桌面版
 
 1. 打开**插件 → 添加插件 → 安装第三方插件**。
-2. 在**包名或地址**中输入 `dsh-deepcanary@0.2.0-rc.2`，点击**安装**。
-3. 按提示重启 DeepSeek Harness，随后可从左侧边栏导航列表或底栏快速预览按钮打开 **DeepCanary**。
+2. 在包名或地址栏输入 `dsh-deepcanary@0.2.0-rc.3`，点击**安装**。
+3. 按提示重启 DeepSeek Harness，随后从左侧导航栏或侧边栏底部的快速预览按钮打开 **DeepCanary**。
 
 ### WebUI
 
-先停止正在运行的 DSH WebUI 进程，然后在终端执行以下命令：
+先停止正在运行的 DSH WebUI 进程，安装插件后再启动服务：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.2 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.3 --registry=https://registry.npmjs.org/
 dsh web
 ```
 
-启动 WebUI 后，从左侧边栏打开 **DeepCanary**。
+WebUI 启动后，点击左侧导航栏中的 **DeepCanary** 即可进入主视图。
 
 <details>
-<summary>使用自定义 DSH 数据目录或配置名称</summary>
+<summary>使用自定义 DSH_HOME 或其他配置名称</summary>
 
-如果平时使用其他配置名称，将上面命令中的 `web` 替换为对应名称。如果启动 DSH 时指定了 `DSH_HOME`，在安装、更新或卸载插件前先在当前终端将 `DSH_HOME` 设为同一个目录。
+如果使用了自定义 profile 名称，请将上述命令中的 `web` 替换为对应名称。若平时通过 `DSH_HOME` 指定数据目录，执行 `dsh plugin` 命令前请在当前终端先设置相同的 `DSH_HOME`。
 
 PowerShell：
 
@@ -58,95 +97,232 @@ export DSH_HOME="<现有 DSH 数据目录>"
 </details>
 
 <details>
-<summary>使用 GitHub Release 下载的安装包</summary>
+<summary>从 GitHub Release 下载离线包安装</summary>
 
-从 [GitHub 发布页](https://github.com/Oscar-Williams/dsh-deepcanary/releases/tag/v0.2.0-rc.2)下载 `.tgz` 安装包和 `SHA256SUMS`，在下载目录校验哈希值：
+前往 [GitHub 发布页](https://github.com/Oscar-Williams/dsh-deepcanary/releases/tag/v0.2.0-rc.3)下载 `dsh-deepcanary-0.2.0-rc.3.tgz` 与 `SHA256SUMS`，先在下载目录校验文件哈希：
 
 ```powershell
-Get-FileHash ./dsh-deepcanary-0.2.0-rc.2.tgz -Algorithm SHA256
+Get-FileHash ./dsh-deepcanary-0.2.0-rc.3.tgz -Algorithm SHA256
 ```
 
 ```sh
-shasum -a 256 ./dsh-deepcanary-0.2.0-rc.2.tgz
+shasum -a 256 ./dsh-deepcanary-0.2.0-rc.3.tgz
 ```
 
-安装到 WebUI 时先停止服务，再运行：
+WebUI 离线安装时先停止服务，再执行：
 
 ```sh
-dsh plugin --profile web add ./dsh-deepcanary-0.2.0-rc.2.tgz --registry=https://registry.npmjs.org/
+dsh plugin --profile web add ./dsh-deepcanary-0.2.0-rc.3.tgz --registry=https://registry.npmjs.org/
 dsh web
 ```
 
-安装到 Windows 桌面版时，先打开一次应用完成配置初始化，再选择**应用 → 退出**。在安装目录下的 `resources/runtime/cli/bin` 中打开 PowerShell，如使用了自定义 `DSH_HOME` 请先设置环境变量，再执行：
+Windows 桌面版离线安装时，请先启动一次应用完成初始化，再通过**应用 → 退出**彻底关闭应用。进入安装目录下的 `resources/runtime/cli/bin` 打开 PowerShell，如使用自定义 `DSH_HOME` 请先设置环境变量，随后运行：
 
 ```powershell
-.\dsh.cmd plugin --profile desktop add "<dsh-deepcanary-0.2.0-rc.2.tgz 的完整路径>" --registry=https://registry.npmjs.org/
+.\dsh.cmd plugin --profile desktop add "<dsh-deepcanary-0.2.0-rc.3.tgz 的完整路径>" --registry=https://registry.npmjs.org/
 ```
 
 </details>
 
-## 使用
+---
 
-| 分类 | 显示内容 |
+## 日常使用
+
+### 收件箱分类与告警等级
+
+DeepCanary 通过三个视图与四个确定性等级区分真正需要介入的任务和常规动态：
+
+| 视图 | 展示内容 |
 | --- | --- |
 | **待处理** | 等待审批、等待回答、连续工具失败、疑似停滞以及未处理的执行异常 |
-| **稍后** | 已主动推迟、等待到期再次提醒的事项 |
+| **稍后** | 你主动设置推迟、等待到期再次提醒的事项 |
 | **动态** | 常规完成、上下文压缩以及用户主动取消的任务 |
 
-DeepCanary 直接接入 DSH 0.2.2 及以上版本的原生布局：
+| 等级 | 触发条件 | 默认投递策略 |
+| --- | --- | --- |
+| **C3 · 阻塞待办** | DSH 确认存在当前阻塞执行的待审批或待回答请求 | 立即高亮、触发本地通知，支持离席 Webhook 升级 |
+| **C2 · 异常提醒** | 连续工具失败循环、活动轮次疑似停滞或异常失败 | 收件箱高亮，受每小时打断预算与静默时段约束 |
+| **C1 · 常规动态** | 正常完成、上下文压缩、限时提问续跑或用户主动取消 | 静默记录至动态列表，不弹出打断通知 |
+| **C0 · 正常运行** | 正常执行中的健康任务 | 不生成提醒 |
 
-- **原生主视图**：在左侧边栏点击 **DeepCanary** 进入双栏主视图，左侧筛选与搜索事项，右侧查看关键上下文、最近变化时间线和可折叠的判定依据。
-- **快速预览抽屉**：点击侧边栏底部入口，可在不离开当前对话的前提下快速查看并处理提醒。
-- **会话列表状态提示**：存在待处理 C3 或 C2 提醒的会话会在侧边栏行首显示状态点，悬停可查看摘要，右键菜单提供**在 DeepCanary 中查看**。
-- **键盘操作**：按 `J` 或 `K` 切换事项，按 `Enter` 跳转到对应会话，按 `S` 稍后提醒，按 `E` 标记已处理，按 `/` 聚焦搜索框，按 `Esc` 关闭抽屉。
+### 侧边栏状态提示与快速预览抽屉
+
+无需切出当前对话界面即可随时掌握后台任务状态：
+
+- **快速预览抽屉**：点击侧边栏底部的 DeepCanary 图标，在当前对话上方直接展开抽屉处理待办事项。
+- **侧边栏会话提示**：存在待处理 C3 或 C2 提醒的非空会话会在侧边栏行首显示状态点，鼠标悬停可查看失败或等待摘要，右键菜单提供**在 DeepCanary 中查看**。
+- **一键返回会话**：点击事项详情中的主操作按钮，直接切回对应 DSH 会话处理审批或排查异常。
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Oscar-Williams/dsh-deepcanary/main/assets/deepcanary-drawer-dark-zh.png" width="900" alt="DeepCanary 深色主题下在对话界面上方打开快速预览抽屉">
+</p>
+
+### 键盘快捷键
+
+主视图内置单键快捷操作，打开设置弹窗或焦点位于输入框、下拉框时会自动隔离，不会误触：
+
+| 快捷键 | 操作 |
+| --- | --- |
+| `J` / `K` | 切换下一条或上一条事项 |
+| `Enter` | 跳转到关联的 DSH 会话 |
+| `E` | 将当前事项标为已处理 |
+| `S` | 稍后提醒当前事项 |
+| `M` | 静默或取消静默当前事项 1 小时 |
+| `/` | 聚焦搜索框 |
+| `Esc` | 关闭快速预览抽屉并还原焦点 |
+
+---
 
 ## 通知与 Webhook
 
-打开**设置 → DeepCanary**，可直接选用预设或按需微调：
+打开**设置 → DeepCanary**，或点击 DeepCanary 顶栏右上角的设置按钮，即可切换预设或调整投递规则。所有修改均通过 DSH 原生 `ConfigForm` 事务原子保存，并在多标签页并发修改时保留未保存草稿。
 
-- **场景预设**：提供**专注模式**、**均衡模式**和**无人值守模式**，分别对应仅提醒阻塞事项、兼顾阻塞与失败告警，以及缩短停滞检测周期并配合 Webhook 离席升级。
-- **本地通知**：浏览器和桌面版通知需要授予当前来源通知权限并保持宿主运行。点击通知后会聚焦 DSH 并跳转到对应会话与提醒。
-- **时区免打扰**：支持设置起止时间与可选的 IANA 时区，例如 `Asia/Shanghai` 或 `America/New_York`。免打扰时段内 C2 提醒会收敛至收件箱，C3 阻塞等待仍保持及时通知。
-- **离席 Webhook 升级**：当 C3 或 C2 以上事项在设定延迟后仍未处理时，自动向 **通用 JSON**、**飞书**、**钉钉**、**企业微信**、**Bark** 或 **ntfy** 推送提醒。支持通过 `X-DeepCanary-Signature-256` 请求头附带 HMAC-SHA256 签名，并在设置页内置**发送测试通知**按钮用于即时验证连通性。Webhook 仅发送告警级别、原因码、等待时长与匿名引用等元数据，绝不外发提示词、对话正文、工具参数或凭据。
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Oscar-Williams/dsh-deepcanary/main/assets/deepcanary-settings-zh.png" width="900" alt="DeepCanary 原生设置页展示静默时段时区配置与飞书离席 Webhook 推送设置">
+</p>
+
+### 内置场景预设
+
+| 预设 | 触发级别 | 每小时 C2 上限 | 停滞检测阈值 | 适用场景 |
+| --- | --- | --- | --- | --- |
+| **专注模式** | 仅 C3 | `0` | 8 分钟 | 深度编码期间只接收必须审批或回答的阻塞请求 |
+| **均衡模式** | C2 与 C3 | `3` | 5 分钟 | 日常多会话并行开发，兼顾阻塞提醒与受控异常告警 |
+| **无人值守模式** | C2 与 C3 | `6` | 3 分钟 | 长时间后台托管任务，配合离席 Webhook 升级推送 |
+
+### 时区免打扰
+
+支持设置起止时间与可选的 IANA 时区，例如 `Asia/Shanghai` 或 `America/New_York`，留空则跟随宿主本机时区。免打扰时段内 C2 异常自动收敛到收件箱，C3 阻塞待办仍会及时提醒。
+
+### 离席 Webhook 升级推送
+
+当符合条件的 C3 或 C2 以上事项在设定延迟后仍未处理时，DeepCanary 会自动向目标通道发送一条脱敏元数据通知。若在延迟到期前你已在 DSH 中查看、处理、推迟或解决了该事项，待发定时器会自动取消。
+
+| 通道格式 | 适配说明 |
+| --- | --- |
+| **Generic JSON** | 标准结构化 JSON，便于对接自建服务或消息桥接 |
+| **Feishu / Lark** | 适配飞书与 Lark 自定义机器人 Webhook |
+| **DingTalk** | 适配钉钉群自定义机器人 Webhook |
+| **WeCom** | 适配企业微信群机器人 Webhook |
+| **Bark** | 适配 iOS Bark 推送服务端 |
+| **ntfy** | 适配自建或公共 ntfy 主题订阅推送 |
+
+支持填写可选的 **HMAC-SHA256** 签名密钥，发送时自动附带 `X-DeepCanary-Signature-256: sha256=<hex>` 请求头。配置完成后可直接点击**发送脱敏测试推送**验证连通性。
+
+<details>
+<summary>查看 Generic JSON 纯元数据 Webhook 载荷示例</summary>
+
+```json
+{
+  "schemaVersion": 4,
+  "source": "dsh-deepcanary",
+  "event": "attention.escalation",
+  "level": "C3",
+  "reasonCode": "HUMAN_APPROVAL_REQUIRED",
+  "title": "DeepCanary · Approval required",
+  "summary": "A session requires explicit approval before continuing.",
+  "waitSeconds": 180,
+  "itemId": "att-9f4c2a1b",
+  "occurredAt": "2026-12-01T10:15:00.000Z"
+}
+```
+
+载荷中不包含任何提示词、对话内容、工具参数、原始报错、文件片段或账号凭据。
+
+</details>
+
+---
+
+## 开发者指南
+
+### 已认证宿主接口清单
+
+全部接口均通过 DSH 宿主的 `connection.fetch` 认证通道注册，强制执行同源校验与协议版本 4 乐观并发控制：
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| `GET /api/dsh-deepcanary/state` | 获取收件箱状态快照，支持弱 `ETag` 与 `304 Not Modified` |
+| `GET /api/dsh-deepcanary/events` | 实时 SSE 事件流，推送 `connected` 与 `delta` 版本变更 |
+| `POST /api/dsh-deepcanary/action` | 执行幂等状态流转，包括 `seen`、`acknowledge`、`snooze`、`unsnooze`、`mute`、`unmute`、`clear-activity` 与 `notification-claim`，带 `expectedRevision` 校验 |
+| `GET /api/dsh-deepcanary/settings` | 返回当前生效的规范化配置，自动脱敏隐藏签名密钥 |
+| `POST /api/dsh-deepcanary/webhook/test` | 向 HTTPS 或本机回环地址发送脱敏测试载荷 |
+| `GET /api/dsh-deepcanary/health` | 返回插件版本、状态修订号与宿主适配器健康度 |
+| `GET /api/dsh-deepcanary/explain?id=...` | 返回单条事项的结构化判定依据 |
+| `POST /api/dsh-deepcanary/dry-run` | 在不修改持久化状态的前提下演练告警规则判定 |
+
+### 本地开发与验证命令
+
+```sh
+git clone https://github.com/Oscar-Williams/dsh-deepcanary.git
+cd dsh-deepcanary
+npm ci
+npm test
+npm run build
+npm run verify:docs
+npm run verify:distribution
+```
+
+如需运行包含 5 项真实 DSH 宿主契约在内的全部 12 项候选验证：
+
+```sh
+npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.2.2-rc.5
+```
+
+完整开发文档见 [docs/README.zh-CN.md](docs/README.zh-CN.md)，包含[架构说明](docs/architecture.zh-CN.md)、[DSH 公开接口](docs/dsh-surface-audit.zh-CN.md)、[开发指南](docs/development.zh-CN.md)、[Web 与桌面测试](docs/dual-host-acceptance.zh-CN.md)与[贡献指南](CONTRIBUTING.zh-CN.md)。
+
+---
 
 ## 更新与卸载
 
-Windows 桌面版可在**插件 → 添加插件 → 安装第三方插件**中输入新版本号安装后重启生效。WebUI 升级命令如下：
+- **Windows 桌面版更新**：打开**插件 → 添加插件 → 安装第三方插件**，输入 `dsh-deepcanary@0.2.0-rc.3` 安装后重启生效。
+- **WebUI 更新**：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.2 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.3 --registry=https://registry.npmjs.org/
 ```
 
-WebUI 卸载命令：
+- **WebUI 卸载**：
 
 ```sh
 dsh plugin --profile web remove dsh-deepcanary
 ```
 
-Windows 桌面版可在**插件**页面选中 **DeepCanary** 后点击**卸载**。
+- **Windows 桌面版卸载**：打开**插件**页面，选中 **DeepCanary** 后点击**卸载**。
+
+---
 
 ## 兼容性
 
-DeepCanary **0.2.0-rc.2** 要求 DSH `>=0.2.2-rc.5` 与 Node.js `>=24.9.0`，同一发布包同时适配 WebUI 与 Windows 桌面版，并已移除对 DSH `0.2.3-alpha.3` 中废弃设置的依赖，便于后续平滑升级。完整验证范围与公开接口清单见[兼容性说明](docs/compatibility.zh-CN.md)与[DSH 公开接口](docs/dsh-surface-audit.zh-CN.md)。
+| DSH 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
+| --- | --- | --- | --- |
+| `0.2.2-rc.5` | 已验证 | 官方应用已验证 | `>=24.9.0` |
+| `>=0.2.3-alpha.3` | 公开接口前向兼容 | 计划在 `0.2.3-rc.1` 桌面版发布后跟进 | `>=24.19.0` |
+
+插件声明 `engines.dsh = ">=0.2.2-rc.5"`，且已移除 DSH `0.2.3-alpha.3` 中删除的 `@deepseek-ai/dsh-client-ui-settings-plugins` 依赖以保障后续平滑升级。详见[兼容性说明](docs/compatibility.zh-CN.md)与[演进路线](docs/roadmap.zh-CN.md)。
+
+---
 
 ## 常见问题
 
-- **收不到本地通知**：请确认浏览器或系统已允许 DSH 来源发送通知、系统未开启免打扰模式，且当前未受插件免打扰时段或每小时 C2 打断上限限制。
-- **保存设置时提示冲突**：说明其他页面或进程刚更新了设置。当前未保存的草稿会完整保留，确认后可重新点击**保存更改**或点击**放弃更改**。
-- **顶部出现持久化告警**：请检查运行 DSH 的账号对 `profiles/<profile>/state/deepcanary/` 目录是否具备写入权限，修复后点击**刷新**。写入失败期间插件会暂停本地通知授权以避免重复轰炸。
-- **Webhook 测试失败**：请确认地址使用 `https://` 或本机回环 `http://`，未在 URL 中内嵌账号密码，且目标服务能在 5 秒内返回响应。
+| 现象 | 排查与处理 |
+| --- | --- |
+| **收不到本地通知** | 请确认浏览器或系统已允许当前 DSH 来源发送通知、系统未开启免打扰，并检查是否受插件静默时段或每小时 C2 打断上限限制。 |
+| **保存设置提示冲突** | 其他窗口或进程刚更新了配置。当前未保存草稿会保留，核对后重新点击**保存更改**或点击**放弃更改**即可。 |
+| **顶部出现持久化告警** | 请确认运行 DSH 的系统账号对 `profiles/<profile>/state/deepcanary/` 目录具备写入权限，修复后点击**刷新**。写入失败期间插件会暂停本地通知授权。 |
+| **Webhook 测试失败** | 请确认接收地址使用 `https://` 或本机回环 `http://`，URL 中未嵌入账号密码，且服务端能在 5 秒内响应。 |
+
+---
 
 ## 隐私与安全
 
-DeepCanary 的本地元数据默认保存在 DSH 数据目录下的 `profiles/<profile>/state/deepcanary/` 中。提示词、对话正文、工具参数、原始报错与凭据不会写入 `inbox.json`，也不会出现在本地通知或 Webhook 载荷中。所有 `/api/dsh-deepcanary/*` 接口均受 DSH 宿主认证与同源校验保护。详见[数据与隐私](docs/security.zh-CN.md)和[安全政策](SECURITY.zh-CN.md)。
+DeepCanary 仅将紧凑的运行状态元数据保存在 DSH 数据目录下的 `profiles/<profile>/state/deepcanary/` 中。会话标题与工作区简称仅在浏览器内存中读取展示，不会写入 `inbox.json`。提示词、模型回复、工具参数、原始报错与凭据绝不进入插件持久化文件、本地通知或外发 Webhook。
 
-## 参与开发
+详细信息见[数据与隐私](docs/security.zh-CN.md)，安全漏洞披露方式见[安全政策](SECURITY.zh-CN.md)。
 
-欢迎提交问题反馈、文档翻译和聚焦的代码改进，参见[贡献指南](CONTRIBUTING.zh-CN.md)与[开发说明](docs/development.zh-CN.md)。
+---
 
 ## 致谢
 
-感谢 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 与 [Cordis](https://github.com/shigma/cordis) 生态提供的公开插件扩展能力。
+基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 与 [Cordis](https://github.com/shigma/cordis) 公开插件体系构建。
 
 ## 许可证
 

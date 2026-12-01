@@ -1,21 +1,26 @@
 # Documentation
 
-[简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [Home](../README.md)
 
-## Install and use
+## For Users
 
-- [Getting started](../README.md): installation, the inbox, notifications, updates, and troubleshooting.
-- [Compatibility](compatibility.md): supported hosts and tested platforms.
-- [Security and privacy](security.md): stored data, permissions, and notification behavior.
-- [Changelog](../CHANGELOG.md): changes by version.
+| Document | Description |
+| --- | --- |
+| [Getting Started](../README.md) | Installation, inbox triage, quick-peek drawer, keyboard shortcuts, notifications, webhooks, and troubleshooting |
+| [Compatibility](compatibility.md) | Verified DSH versions, Node.js requirements, client integration surfaces, and forward compatibility |
+| [Data and Privacy](security.md) | Local storage paths, metadata-only boundaries, HTTP/SSE auth, and webhook payload guarantees |
+| [Security Policy](../SECURITY.md) | Supported versions and private vulnerability reporting |
+| [Changelog](../CHANGELOG.md) | Release history and version-by-version changes |
 
-## Contribute
+## For Developers & Contributors
 
-- [Contributing](../CONTRIBUTING.md): setup, bug reports, and pull requests.
-- [Development](development.md): focused tests, builds, and host contracts.
-- [Architecture](architecture.md): task identity, persistence, actions, and delivery.
-- [Public DSH interfaces](dsh-surface-audit.md): host services used by the plugin.
-- [Web and Desktop testing](dual-host-acceptance.md): checks for changes that need a real host.
-- [Source and workspace layout](workspace-layout.md): source, runtimes, and generated artifacts.
-- [Release guide](release-checklist.md): freezing a package and publishing it.
-- [Roadmap](roadmap.md): delivered features and further work.
+| Document | Description |
+| --- | --- |
+| [Contributing](../CONTRIBUTING.md) | Repository setup, design boundaries, bug reports, pull requests, and translation conventions |
+| [Development Guide](development.md) | Local builds, targeted tests, host contract suites, and candidate packaging |
+| [Architecture](architecture.md) | Data flow, task identity, O(1) event folding, persistence, protocol 4, SSE, and client structure |
+| [Public DSH Interfaces](dsh-surface-audit.md) | Exact DSH host services, slots, and client capabilities consumed by DeepCanary |
+| [Web and Desktop Testing](dual-host-acceptance.md) | End-to-end verification procedures across WebUI and Windows Desktop |
+| [Source and Workspace Layout](workspace-layout.md) | Source directories, compiled `lib/` output, runtimes, and release artifacts |
+| [Release Guide](release-checklist.md) | Candidate freezing, GitHub prerelease publishing, npm publishing, and catalog sync |
+| [Roadmap](roadmap.md) | Delivered milestones and post-DSH `0.2.3-rc.1` plans |
