@@ -2,6 +2,17 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.0-rc.2 — 2026-12-01
+
+- Replaced closure-capturing `Schema.transform` definitions on `quietHours.timeZone` and `webhook.url` with JSON-serializable Schemastery patterns so `dsh-client-ui-settings` decodes persisted settings reliably across reloads in both WebUI and Electron Desktop without `eval` or `ReferenceError`.
+- Fixed `scripts/build-client.mjs` line-indentation post-processing that corrupted esbuild multi-line template literals (`\n\n` SSE frame separators), and added refresh coalescing in `CanaryController` so concurrent SSE delta events synchronize across tabs immediately without drops.
+- Declared `layout` in the client plugin `inject` list and fixed the session context menu action callback (no longer guarded by the menu-dismissal `AbortSignal`) so opening the native main panel from the quick-peek drawer and session context menu works reliably.
+- Enabled primary session jump buttons for retained historical sessions present in DSH's session catalog and ensured jumping from the native main panel switches back to the conversation view.
+- Added single automatic retry on transient HTTP 409 revision conflicts when background notification claims overlap user clicks on Snooze, Mark Done, Mute, or Unmute.
+- Fixed the DeepCanary header settings button shortcut for WebUI (`Ctrl+Alt+,` / `Cmd+Alt+,`) alongside Desktop (`Ctrl+,` / `Cmd+,`).
+- Isolated inbox keyboard shortcuts from open modal dialogs and `<select>` controls, and made narrow single-column layout respond dynamically to window resizes.
+- Updated `scripts/verify-installed-candidate.mjs` to accept candidate manifest schema version 3.
+
 ## 0.2.0-rc.1 — 2026-11-30
 
 - Baseline updated to DeepSeek Harness `>=0.2.2-rc.5` and Node.js `>=24.9.0`, dropping legacy compatibility paths for `0.2.1-rc.5` and `0.2.2-alpha.3` and removing `@deepseek-ai/dsh-client-ui-settings-plugins` for forward compatibility with `0.2.3+`.

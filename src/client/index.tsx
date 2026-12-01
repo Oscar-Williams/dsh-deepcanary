@@ -16,7 +16,7 @@ import { en } from './locales/en.js'
 const LOCALE_NS = 'deepcanary'
 
 export const name = 'dsh-deepcanary'
-export const inject = ['slots', 'locale', 'configForms', 'sessions']
+export const inject = ['slots', 'locale', 'configForms', 'sessions', 'layout']
 
 interface ClientRuntimeContext extends HostClientContext {
   slots: {
@@ -158,7 +158,6 @@ export function apply(rawCtx: Context): void {
         id: 'deepcanary.inspect',
         label: controller.t('contextMenu.openInbox'),
         run: () => {
-          if (signal?.aborted) return
           const sid = (target as { sessionId?: string } | undefined)?.sessionId
           const match = sid ? controller.highestPendingForSession(sid) : undefined
           controller.openMainPanel(match?.id)

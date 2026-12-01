@@ -19,12 +19,12 @@ DeepCanary organizes DeepSeek Harness task updates into **Pending**, **Scheduled
 
 ## Install
 
-DeepCanary **0.2.0-rc.1** targets DeepSeek Harness `>=0.2.2-rc.5` across both WebUI and Windows Desktop. WebUI requires Node.js `>=24.9.0`. Windows Desktop bundles its own runtime. See the [DeepSeek Harness installation guide](https://github.com/deepseek-ai/deepseek-harness#readme).
+DeepCanary **0.2.0-rc.2** targets DeepSeek Harness `>=0.2.2-rc.5` across both WebUI and Windows Desktop. WebUI requires Node.js `>=24.9.0`. Windows Desktop bundles its own runtime. See the [DeepSeek Harness installation guide](https://github.com/deepseek-ai/deepseek-harness#readme).
 
 ### Windows Desktop
 
 1. Open **Plugins → Add Plugin → Install Third-Party Plugin**.
-2. Enter `dsh-deepcanary@0.2.0-rc.1` as the package name and click **Install**.
+2. Enter `dsh-deepcanary@0.2.0-rc.2` as the package name and click **Install**.
 3. Restart DeepSeek Harness if prompted, then open **DeepCanary** from the sidebar navigation list or the quick-peek icon in the sidebar footer.
 
 ### WebUI
@@ -32,7 +32,7 @@ DeepCanary **0.2.0-rc.1** targets DeepSeek Harness `>=0.2.2-rc.5` across both We
 Stop any running DSH WebUI process, then install the plugin and start WebUI:
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.1 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.2 --registry=https://registry.npmjs.org/
 dsh web
 ```
 
@@ -60,27 +60,27 @@ export DSH_HOME="<existing DSH data directory>"
 <details>
 <summary>Install from a downloaded GitHub Release archive</summary>
 
-Download the `.tgz` archive and `SHA256SUMS` from the [GitHub Release page](https://github.com/Oscar-Williams/dsh-deepcanary/releases/tag/v0.2.0-rc.1). Verify the archive checksum in the download directory:
+Download the `.tgz` archive and `SHA256SUMS` from the [GitHub Release page](https://github.com/Oscar-Williams/dsh-deepcanary/releases/tag/v0.2.0-rc.2). Verify the archive checksum in the download directory:
 
 ```powershell
-Get-FileHash ./dsh-deepcanary-0.2.0-rc.1.tgz -Algorithm SHA256
+Get-FileHash ./dsh-deepcanary-0.2.0-rc.2.tgz -Algorithm SHA256
 ```
 
 ```sh
-shasum -a 256 ./dsh-deepcanary-0.2.0-rc.1.tgz
+shasum -a 256 ./dsh-deepcanary-0.2.0-rc.2.tgz
 ```
 
 For WebUI, stop DSH and install the local archive:
 
 ```sh
-dsh plugin --profile web add ./dsh-deepcanary-0.2.0-rc.1.tgz --registry=https://registry.npmjs.org/
+dsh plugin --profile web add ./dsh-deepcanary-0.2.0-rc.2.tgz --registry=https://registry.npmjs.org/
 dsh web
 ```
 
 For Windows Desktop, launch the app once to initialize its profile, then choose **App → Quit**. Open PowerShell inside `resources/runtime/cli/bin` under the installation folder, set `DSH_HOME` if customized, and run:
 
 ```powershell
-.\dsh.cmd plugin --profile desktop add "<full path to dsh-deepcanary-0.2.0-rc.1.tgz>" --registry=https://registry.npmjs.org/
+.\dsh.cmd plugin --profile desktop add "<full path to dsh-deepcanary-0.2.0-rc.2.tgz>" --registry=https://registry.npmjs.org/
 ```
 
 </details>
@@ -114,7 +114,7 @@ Open **Settings → DeepCanary** to choose a preset or customize alert delivery:
 To update in Windows Desktop, install the newer version from **Plugins → Add Plugin → Install Third-Party Plugin** and restart DSH. To update in WebUI:
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.1 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.2 --registry=https://registry.npmjs.org/
 ```
 
 To uninstall from WebUI:
@@ -127,7 +127,7 @@ In Windows Desktop, open **Plugins**, select **DeepCanary**, and choose **Uninst
 
 ## Compatibility
 
-DeepCanary **0.2.0-rc.1** requires DSH `>=0.2.2-rc.5` and Node.js `>=24.9.0`. It uses the same package on WebUI and Windows Desktop, and avoids the settings plugin API removed in DSH `0.2.3-alpha.3` so future upgrades remain smooth. See [Compatibility](docs/compatibility.md) and [Public DSH interfaces](docs/dsh-surface-audit.md) for verified builds and API contracts.
+DeepCanary **0.2.0-rc.2** requires DSH `>=0.2.2-rc.5` and Node.js `>=24.9.0`. It uses the same package on WebUI and Windows Desktop, and avoids the settings plugin API removed in DSH `0.2.3-alpha.3` so future upgrades remain smooth. See [Compatibility](docs/compatibility.md) and [Public DSH interfaces](docs/dsh-surface-audit.md) for verified builds and API contracts.
 
 ## Troubleshooting
 

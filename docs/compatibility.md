@@ -2,7 +2,7 @@
 
 [简体中文](compatibility.zh-CN.md) · [Installation](../README.md#install)
 
-DeepCanary **0.2.0-rc.1** uses one package across WebUI and Windows Desktop.
+DeepCanary **0.2.0-rc.2** uses one package across WebUI and Windows Desktop.
 
 | DSH version | WebUI | Windows Desktop | Node.js for WebUI |
 | --- | --- | --- | --- |

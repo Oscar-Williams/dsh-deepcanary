@@ -111,7 +111,8 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
   }, [draft, formSnap])
 
   const value = draft.value ?? DEFAULT_EDITABLE
-  const writable = (formSnap as unknown as { writable?: boolean }).writable !== false
+  const formReady = (formSnap as unknown as { status?: string }).status === 'ready'
+  const writable = formReady && (formSnap as unknown as { writable?: boolean }).writable !== false
   const activePreset = detectPreset(value)
 
   const edit = <K extends keyof EditableSettings>(key: K, next: EditableSettings[K]): void => {
@@ -173,7 +174,7 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
         <p>{controller.t('settings.subtitle')}</p>
       </div>
 
-      {!writable && <div className="dc-banner is-warn">{controller.t('settings.readOnly')}</div>}
+      {formReady && !writable && <div className="dc-banner is-warn">{controller.t('settings.readOnly')}</div>}
       {draft.failure === 'conflict' && <div className="dc-banner is-warn">{controller.t('settings.conflict')}</div>}
       {draft.failure === 'transport' && <div className="dc-banner is-error">{controller.t('settings.transportError')}</div>}
       {savedNotice && <div className="dc-banner is-ok">{controller.t('settings.saved')}</div>}

@@ -110,7 +110,10 @@ describe('DeepCanary DSH client surface', () => {
     expect(indexSource).toContain('ctx.configForms.whileServed')
     expect(indexSource).not.toContain('innerHTML')
 
+    expect(indexSource).toContain("export const inject = ['slots', 'locale', 'configForms', 'sessions', 'layout']")
     expect(controllerSource).toContain('text/event-stream')
+    expect(controllerSource).toContain('hasCatalogSession')
+    expect(controllerSource).toContain('selectPanel?.(null)')
     expect(controllerSource).toContain('claimNotificationBatch')
     expect(controllerSource).toContain('handleNotificationClick')
     expect(controllerSource).toContain('sessions?.list?.subscribe')
@@ -119,6 +122,7 @@ describe('DeepCanary DSH client surface', () => {
     expect(settingsSource).toContain('webhook')
     expect(drawerSource).toContain('data-deepcanary-panel')
     expect(workspaceSource).toContain('data-deepcanary-close')
+    expect(workspaceSource).toContain("document.querySelector('[role=\"dialog\"]')")
     expect(enLocale).toContain('Record<LocaleKey, string>')
   })
 })

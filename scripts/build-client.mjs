@@ -18,14 +18,13 @@ const result = await build({
 })
 const body = result.outputFiles[0]?.text
 if (body === undefined) throw new Error('client bundle did not produce output')
-const indented = body.replace(/[ \t]+$/gm, '').split('\n').map(line => line === '' ? '' : '  ' + line).join('\n')
 const output = [
   'window.__ModuleLoader__.load({',
   '  id: "dsh-deepcanary",',
   '  factory: (require) => {',
   '    var module = { exports: {} };',
   '    var exports = module.exports;',
-  indented,
+  body,
   '    return module.exports;',
   '  }',
   '});',

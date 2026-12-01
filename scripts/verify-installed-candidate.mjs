@@ -7,7 +7,7 @@ import { loadRuntime } from './runtime-checkout.mjs'
 const [candidateReceipt, home, profile, output] = process.argv.slice(2)
 if (!candidateReceipt || !home || !['web', 'desktop'].includes(profile)) throw new Error('Usage: node verify-installed-candidate.mjs <local-candidate.json> <home> <web|desktop> [receipt]')
 const frozen = JSON.parse(await readFile(candidateReceipt, 'utf8'))
-assert.equal(frozen.schemaVersion, 2, 'Use a candidate with its single-pass file manifest')
+assert.ok(frozen.schemaVersion === 2 || frozen.schemaVersion === 3, 'Use a candidate with its single-pass file manifest')
 assert.equal(frozen.status, 'frozen-local-unpublished-candidate')
 const bytes = await readFile(frozen.artifact)
 assert.equal(sha256(bytes), frozen.sha256)

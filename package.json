@@ -1,6 +1,6 @@
 {
   "name": "dsh-deepcanary",
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0-rc.2",
   "description": "Know when your DeepSeek Harness tasks need you. Native task inbox, real-time local alerts, and away-from-desk webhook escalation.",
   "type": "module",
   "repository": {

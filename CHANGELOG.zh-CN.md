@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md)
 
+## 0.2.0-rc.2 — 2026-12-01
+
+- 将 `quietHours.timeZone` 与 `webhook.url` 的配置校验由带闭包的 `Schema.transform` 替换为纯可序列化的 Schemastery 正则约束，修复设置页在刷新页面后因客户端反序列化失败回退为默认值的问题。
+- 移除 `scripts/build-client.mjs` 对打包产物逐行缩进的后处理，修复 esbuild 多行模板字符串被注入多余空格导致实时 SSE 帧分隔解析失效的问题，并在 `CanaryController` 中增加并发刷新合并机制，保障多标签页即时同步。
+- 在前端插件 `inject` 列表中补齐 `layout` 依赖，并移除会话右键菜单 `run` 回调中对菜单关闭 `AbortSignal` 的误拦截，确保从快速预览抽屉与会话右键菜单都能正常打开原生主视图。
+- 支持对仍保留在 DSH 会话目录中的历史会话启用主操作跳转按钮，并在从主视图跳转会话时自动切回对话界面。
+- 为用户点击稍后提醒、标为已处理、静默与取消静默补充 HTTP 409 瞬时版本冲突下的自动刷新与单次安全重试，避免与后台通知认领并发时丢失操作。
+- 修复顶栏设置按钮在 WebUI 下的快捷键触发逻辑，分别匹配 WebUI 的 `Ctrl+Alt+,` 与桌面端的 `Ctrl+,`。
+- 隔离主视图键盘快捷键，避免在打开设置弹窗或操作下拉框时误触发底层收件箱操作，并补充窗口缩放时的响应式单栏切换监听。
+- 更新 `scripts/verify-installed-candidate.mjs` 以兼容 schema 版本 3 的本地候选清单。
+
 ## 0.2.0-rc.1 — 2026-11-30
 
 - 将适配基线升级至 DeepSeek Harness `>=0.2.2-rc.5` 与 Node.js `>=24.9.0`，清理针对旧版 `0.2.1-rc.5` 与 `0.2.2-alpha.3` 的兼容分支，并移除在 `0.2.3-alpha.3` 中废弃的 `@deepseek-ai/dsh-client-ui-settings-plugins` 依赖以保证后续平滑演进。

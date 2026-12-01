@@ -24,23 +24,23 @@ export declare const Config: Schema<Schemastery.ObjectS<NoInfer<{
         enabled: Schema<boolean, boolean, "defined">;
         start: Schema<string, string, "defined">;
         end: Schema<string, string, "defined">;
-        timeZone: Schema<string, string, "plain">;
+        timeZone: Schema<string, string, "defined">;
     }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
         enabled: Schema<boolean, boolean, "defined">;
         start: Schema<string, string, "defined">;
         end: Schema<string, string, "defined">;
-        timeZone: Schema<string, string, "plain">;
+        timeZone: Schema<string, string, "defined">;
     }>>>, "volatile-defined">;
     webhook: Schema<NoInfer<Schemastery.ObjectS<NoInfer<{
         enabled: Schema<boolean, boolean, "defined">;
-        url: Schema<string, string, "plain">;
+        url: Schema<string, string, "defined">;
         format: Schema<"generic" | "feishu" | "dingtalk" | "wecom" | "bark" | "ntfy", "generic" | "feishu" | "dingtalk" | "wecom" | "bark" | "ntfy", "defined">;
         secret: Schema<string, string, "defined">;
         escalationDelayMinutes: Schema<number, number, "defined">;
         levels: Schema<"C3" | "C2+", "C3" | "C2+", "defined">;
     }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
         enabled: Schema<boolean, boolean, "defined">;
-        url: Schema<string, string, "plain">;
+        url: Schema<string, string, "defined">;
         format: Schema<"generic" | "feishu" | "dingtalk" | "wecom" | "bark" | "ntfy", "generic" | "feishu" | "dingtalk" | "wecom" | "bark" | "ntfy", "defined">;
         secret: Schema<string, string, "defined">;
         escalationDelayMinutes: Schema<number, number, "defined">;
@@ -62,23 +62,23 @@ export declare const Config: Schema<Schemastery.ObjectS<NoInfer<{
         enabled: Schema<boolean, boolean, "defined">;
         start: Schema<string, string, "defined">;
         end: Schema<string, string, "defined">;
-        timeZone: Schema<string, string, "plain">;
+        timeZone: Schema<string, string, "defined">;
     }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
         enabled: Schema<boolean, boolean, "defined">;
         start: Schema<string, string, "defined">;
         end: Schema<string, string, "defined">;
-        timeZone: Schema<string, string, "plain">;
+        timeZone: Schema<string, string, "defined">;
     }>>>, "volatile-defined">;
     webhook: Schema<NoInfer<Schemastery.ObjectS<NoInfer<{
         enabled: Schema<boolean, boolean, "defined">;
-        url: Schema<string, string, "plain">;
+        url: Schema<string, string, "defined">;
         format: Schema<"generic" | "feishu" | "dingtalk" | "wecom" | "bark" | "ntfy", "generic" | "feishu" | "dingtalk" | "wecom" | "bark" | "ntfy", "defined">;
         secret: Schema<string, string, "defined">;
         escalationDelayMinutes: Schema<number, number, "defined">;
         levels: Schema<"C3" | "C2+", "C3" | "C2+", "defined">;
     }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
         enabled: Schema<boolean, boolean, "defined">;
-        url: Schema<string, string, "plain">;
+        url: Schema<string, string, "defined">;
         format: Schema<"generic" | "feishu" | "dingtalk" | "wecom" | "bark" | "ntfy", "generic" | "feishu" | "dingtalk" | "wecom" | "bark" | "ntfy", "defined">;
         secret: Schema<string, string, "defined">;
         escalationDelayMinutes: Schema<number, number, "defined">;

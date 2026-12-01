@@ -74,7 +74,7 @@ export function TaskDetail({
   const isPending = item.status === 'open' || item.status === 'seen'
   const isSnoozed = item.status === 'snoozed'
   const isMuted = item.mutedUntil !== undefined && Date.parse(item.mutedUntil) > Date.now()
-  const canOpen = Boolean(item.sessionId) && item.targetAvailable !== false
+  const canOpen = controller.canOpenItem(item)
 
   const handleOpen = (): void => {
     setNavNote(undefined)

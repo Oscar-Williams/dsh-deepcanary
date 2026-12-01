@@ -17,6 +17,14 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer }: InboxWork
   const [healthOpen, setHealthOpen] = useState(false)
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const [narrowDetailMode, setNarrowDetailMode] = useState(false)
+  const [narrowViewport, setNarrowViewport] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 820 : false))
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onResize = (): void => { setNarrowViewport(window.innerWidth < 820) }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   const snapshot = state.snapshot
   const pendingItems = snapshot?.inbox ?? []
@@ -50,8 +58,9 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer }: InboxWork
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (variant === 'main' && typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) return
       const target = event.target as HTMLElement | null
-      const typing = target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      const typing = target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
       if (event.key === 'Escape') {
         if (snoozeOpen) { setSnoozeOpen(false); return }
         if (healthOpen) { setHealthOpen(false); return }
@@ -95,7 +104,7 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer }: InboxWork
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [snoozeOpen, healthOpen, state.search, narrowDetailMode, variant, onCloseDrawer, visibleItems, selectedItem, controller])
 
-  const singleColumn = variant === 'drawer' || (typeof window !== 'undefined' && window.innerWidth < 820)
+  const singleColumn = variant === 'drawer' || narrowViewport
   const writeFailed = snapshot?.status.persistence?.state === 'write-failed'
   const healthy = !state.error && !writeFailed
   const statusDotClass = writeFailed || state.error ? 'is-C3' : state.sseConnected ? 'is-ok' : 'is-C2'

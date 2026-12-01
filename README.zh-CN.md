@@ -19,12 +19,12 @@ DeepCanary 将 DeepSeek Harness 中的任务状态归类为**待处理**、**稍
 
 ## 安装
 
-DeepCanary **0.2.0-rc.1** 面向 DeepSeek Harness `>=0.2.2-rc.5`，同时支持 WebUI 与 Windows 桌面版。WebUI 需要 Node.js `>=24.9.0`，Windows 桌面版自带运行时。宿主安装步骤参见 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
+DeepCanary **0.2.0-rc.2** 面向 DeepSeek Harness `>=0.2.2-rc.5`，同时支持 WebUI 与 Windows 桌面版。WebUI 需要 Node.js `>=24.9.0`，Windows 桌面版自带运行时。宿主安装步骤参见 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
 
 ### Windows 桌面版
 
 1. 打开**插件 → 添加插件 → 安装第三方插件**。
-2. 在**包名或地址**中输入 `dsh-deepcanary@0.2.0-rc.1`，点击**安装**。
+2. 在**包名或地址**中输入 `dsh-deepcanary@0.2.0-rc.2`，点击**安装**。
 3. 按提示重启 DeepSeek Harness，随后可从左侧边栏导航列表或底栏快速预览按钮打开 **DeepCanary**。
 
 ### WebUI
@@ -32,7 +32,7 @@ DeepCanary **0.2.0-rc.1** 面向 DeepSeek Harness `>=0.2.2-rc.5`，同时支持 
 先停止正在运行的 DSH WebUI 进程，然后在终端执行以下命令：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.1 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.2 --registry=https://registry.npmjs.org/
 dsh web
 ```
 
@@ -60,27 +60,27 @@ export DSH_HOME="<现有 DSH 数据目录>"
 <details>
 <summary>使用 GitHub Release 下载的安装包</summary>
 
-从 [GitHub 发布页](https://github.com/Oscar-Williams/dsh-deepcanary/releases/tag/v0.2.0-rc.1)下载 `.tgz` 安装包和 `SHA256SUMS`，在下载目录校验哈希值：
+从 [GitHub 发布页](https://github.com/Oscar-Williams/dsh-deepcanary/releases/tag/v0.2.0-rc.2)下载 `.tgz` 安装包和 `SHA256SUMS`，在下载目录校验哈希值：
 
 ```powershell
-Get-FileHash ./dsh-deepcanary-0.2.0-rc.1.tgz -Algorithm SHA256
+Get-FileHash ./dsh-deepcanary-0.2.0-rc.2.tgz -Algorithm SHA256
 ```
 
 ```sh
-shasum -a 256 ./dsh-deepcanary-0.2.0-rc.1.tgz
+shasum -a 256 ./dsh-deepcanary-0.2.0-rc.2.tgz
 ```
 
 安装到 WebUI 时先停止服务，再运行：
 
 ```sh
-dsh plugin --profile web add ./dsh-deepcanary-0.2.0-rc.1.tgz --registry=https://registry.npmjs.org/
+dsh plugin --profile web add ./dsh-deepcanary-0.2.0-rc.2.tgz --registry=https://registry.npmjs.org/
 dsh web
 ```
 
 安装到 Windows 桌面版时，先打开一次应用完成配置初始化，再选择**应用 → 退出**。在安装目录下的 `resources/runtime/cli/bin` 中打开 PowerShell，如使用了自定义 `DSH_HOME` 请先设置环境变量，再执行：
 
 ```powershell
-.\dsh.cmd plugin --profile desktop add "<dsh-deepcanary-0.2.0-rc.1.tgz 的完整路径>" --registry=https://registry.npmjs.org/
+.\dsh.cmd plugin --profile desktop add "<dsh-deepcanary-0.2.0-rc.2.tgz 的完整路径>" --registry=https://registry.npmjs.org/
 ```
 
 </details>
@@ -114,7 +114,7 @@ DeepCanary 直接接入 DSH 0.2.2 及以上版本的原生布局：
 Windows 桌面版可在**插件 → 添加插件 → 安装第三方插件**中输入新版本号安装后重启生效。WebUI 升级命令如下：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.1 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.2 --registry=https://registry.npmjs.org/
 ```
 
 WebUI 卸载命令：
@@ -127,7 +127,7 @@ Windows 桌面版可在**插件**页面选中 **DeepCanary** 后点击**卸载**
 
 ## 兼容性
 
-DeepCanary **0.2.0-rc.1** 要求 DSH `>=0.2.2-rc.5` 与 Node.js `>=24.9.0`，同一发布包同时适配 WebUI 与 Windows 桌面版，并已移除对 DSH `0.2.3-alpha.3` 中废弃设置的依赖，便于后续平滑升级。完整验证范围与公开接口清单见[兼容性说明](docs/compatibility.zh-CN.md)与[DSH 公开接口](docs/dsh-surface-audit.zh-CN.md)。
+DeepCanary **0.2.0-rc.2** 要求 DSH `>=0.2.2-rc.5` 与 Node.js `>=24.9.0`，同一发布包同时适配 WebUI 与 Windows 桌面版，并已移除对 DSH `0.2.3-alpha.3` 中废弃设置的依赖，便于后续平滑升级。完整验证范围与公开接口清单见[兼容性说明](docs/compatibility.zh-CN.md)与[DSH 公开接口](docs/dsh-surface-audit.zh-CN.md)。
 
 ## 常见问题
 

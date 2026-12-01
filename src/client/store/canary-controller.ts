@@ -4,7 +4,7 @@ import { notificationGeneration, notificationKey } from '../../core/reminders.js
 import { detectBrowserCapabilities, type BrowserCapabilities } from '../capabilities.js'
 import { claimNotificationBatch, type NotificationClaim } from '../notification-dispatch.js'
 import { handleNotificationClick } from '../attention-navigation.js'
-import { openAttentionSession, type SessionNavigationContext } from '../session-navigation.js'
+import { hasCatalogSession, openAttentionSession, type SessionNavigationContext } from '../session-navigation.js'
 import { formatMessageText } from '../message-text.js'
 import { zh, type LocaleKey } from '../locales/zh.js'
 import { en } from '../locales/en.js'
@@ -33,7 +33,7 @@ export interface ClientState {
 }
 
 export interface HostClientContext extends SessionNavigationContext {
-  layout?: { selectPanel?: (id: string) => void }
+  layout?: { selectPanel?: (id: string | null) => void }
   locale?: {
     register?: (ns: string, dicts: Record<string, Record<string, string>>) => () => void
     current?: { getSnapshot?: () => string; subscribe?: (fn: () => void) => () => void }
@@ -77,6 +77,8 @@ export class CanaryController {
   private sseReconnectTimer: ReturnType<typeof setTimeout> | undefined
   private sseBackoffMs = 1_500
   private fetchInFlight = false
+  private refreshQueued = false
+  private refreshQueuedForce = false
   private disposed = false
   private readonly cleanups: Array<() => void> = []
 
@@ -207,11 +209,13 @@ export class CanaryController {
         return
       }
       const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform ?? '')
+      const isDesktop = typeof location !== 'undefined' && location.protocol === 'dsh-app:'
       window.dispatchEvent(new KeyboardEvent('keydown', {
         key: ',',
         code: 'Comma',
         ctrlKey: !isMac,
         metaKey: isMac,
+        altKey: !isDesktop,
         bubbles: true,
         cancelable: true,
       }))
@@ -238,6 +242,12 @@ export class CanaryController {
     }
   }
 
+  canOpenItem(item: Pick<PublicInboxItem, 'sessionId' | 'targetAvailable'>): boolean {
+    if (!item.sessionId) return false
+    if (item.targetAvailable !== false) return true
+    return hasCatalogSession(this.ctx, item.sessionId)
+  }
+
   openSession(sessionId: string): boolean {
     return openAttentionSession(this.ctx, sessionId)
   }
@@ -246,7 +256,10 @@ export class CanaryController {
     if (item.status === 'open') void this.performAction(item.id, 'seen')
     if (item.sessionId === undefined) return false
     const ok = openAttentionSession(this.ctx, item.sessionId)
-    if (ok) this.patchState({ drawerOpen: false })
+    if (ok) {
+      this.patchState({ drawerOpen: false })
+      try { this.ctx.layout?.selectPanel?.(null) } catch { /* ignore */ }
+    }
     return ok
   }
 
@@ -260,7 +273,12 @@ export class CanaryController {
   }
 
   async refresh(force = false): Promise<void> {
-    if (this.disposed || this.fetchInFlight) return
+    if (this.disposed) return
+    if (this.fetchInFlight) {
+      this.refreshQueued = true
+      if (force) this.refreshQueuedForce = true
+      return
+    }
     this.fetchInFlight = true
     try {
       const headers: Record<string, string> = { accept: 'application/json' }
@@ -294,10 +312,16 @@ export class CanaryController {
       this.patchState({ loading: false, error: 'network-error' })
     } finally {
       this.fetchInFlight = false
+      if (!this.disposed && this.refreshQueued) {
+        const queuedForce = this.refreshQueuedForce
+        this.refreshQueued = false
+        this.refreshQueuedForce = false
+        void this.refresh(queuedForce)
+      }
     }
   }
 
-  async performAction(id: string, action: string, extra: Record<string, unknown> = {}): Promise<boolean> {
+  async performAction(id: string, action: string, extra: Record<string, unknown> = {}, retried = false): Promise<boolean> {
     const revision = this.state.snapshot?.revision
     const item = id ? this.findItem(id) : undefined
     const body: Record<string, unknown> = {
@@ -318,6 +342,17 @@ export class CanaryController {
       })
       if (response.status === 409) {
         await this.refresh(true)
+        if (!retried && id && action !== 'seen') {
+          const fresh = this.findItem(id)
+          const sameExecution = fresh !== undefined && fresh.task?.executionGeneration === item?.task?.executionGeneration
+          const stillApplicable = fresh !== undefined && (
+            ((action === 'acknowledge' || action === 'snooze' || action === 'mute' || action === 'unmute') && (fresh.status === 'open' || fresh.status === 'seen'))
+            || (action === 'unsnooze' && fresh.status === 'snoozed')
+          )
+          if (sameExecution && stillApplicable) {
+            return this.performAction(id, action, extra, true)
+          }
+        }
         return false
       }
       if (!response.ok) return false
@@ -382,12 +417,12 @@ export class CanaryController {
           const { done, value } = await reader.read()
           if (done || this.disposed) break
           buffer += decoder.decode(value, { stream: true })
-          let split = buffer.indexOf('\n\n')
-          while (split !== -1) {
-            const frame = buffer.slice(0, split)
-            buffer = buffer.slice(split + 2)
+          let match = /\r?\n\r?\n/.exec(buffer)
+          while (match !== null) {
+            const frame = buffer.slice(0, match.index)
+            buffer = buffer.slice(match.index + match[0].length)
             this.handleSseFrame(frame)
-            split = buffer.indexOf('\n\n')
+            match = /\r?\n\r?\n/.exec(buffer)
           }
         }
       } catch {

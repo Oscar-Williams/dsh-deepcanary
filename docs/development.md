@@ -55,7 +55,7 @@ npm run verify:distribution
 Commit reviewed source, documentation, and `lib/`, then freeze the version declared in `package.json`:
 
 ```sh
-node scripts/freeze-local-candidate.mjs 0.2.0-rc.1
+node scripts/freeze-local-candidate.mjs 0.2.0-rc.2
 ```
 
 The generated archive and checksums are written under `output/releases/<version>/` and kept outside Git. See [Release guide](release-checklist.md).

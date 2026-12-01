@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import Schema from '@deepseek-ai/schemastery'
 import { Config, normalizeConfig, sanitizeConfigPatch } from '../src/config.js'
 
 describe('DeepCanary settings boundary', () => {
@@ -34,9 +35,42 @@ describe('DeepCanary settings boundary', () => {
     })
     expect(() => sanitizeConfigPatch({ webhook: { url: 'ftp://invalid.example.com' } })).toThrow(/http/i)
     expect(() => sanitizeConfigPatch({ webhook: { format: 'unknown' as never } })).toThrow(/webhook\.format/)
-    expect(() => Config({ quietHours: { enabled: true, start: '22:00', end: '08:00', timeZone: 'Missing/Zone' } })).toThrow()
+    expect(() => sanitizeConfigPatch({ quietHours: { timeZone: 'Missing/Zone' } })).toThrow(/IANA/)
+    expect(() => Config({ quietHours: { enabled: true, start: '22:00', end: '08:00', timeZone: 'Invalid Zone!' } })).toThrow()
     expect(() => Config({ quietHours: { enabled: true, start: '25:00', end: '08:00', timeZone: 'Asia/Shanghai' } })).toThrow()
+    expect(() => Config({ webhook: { enabled: true, url: 'http://remote.example.com/hook', format: 'generic', secret: '', escalationDelayMinutes: 3, levels: 'C3' } })).toThrow()
     expect(sanitizeConfigPatch({ quietHours: { timeZone: 'Asia/Shanghai' } })).toEqual({ quietHours: { timeZone: 'Asia/Shanghai' } })
     expect(normalizeConfig({ maxInboxItems: 5_000 }).maxInboxItems).toBe(500)
+  })
+
+  it('survives Schemastery JSON wire round-trip without closure or eval failures', () => {
+    const serialized = JSON.parse(JSON.stringify(Config))
+    const rehydrated = new Schema(serialized)
+    const decoded = rehydrated({
+      stateDir: '',
+      notificationLevel: 'C3',
+      openOnCritical: false,
+      maxInterruptsPerHour: 0,
+      dedupeWindowMinutes: 10,
+      bundleWindowSeconds: 60,
+      longRunThresholdMinutes: 8,
+      subagentPressure: 'standard',
+      quietHours: { enabled: true, start: '22:00', end: '08:00', timeZone: 'Asia/Shanghai' },
+      webhook: {
+        enabled: true,
+        url: 'http://127.0.0.1:9999/feishu',
+        format: 'feishu',
+        secret: 'test-secret',
+        escalationDelayMinutes: 3,
+        levels: 'C3',
+      },
+      privacySafeSummary: true,
+      healthPollSeconds: 15,
+      maxInboxItems: 500,
+    })
+    const normalized = normalizeConfig(decoded)
+    expect(normalized.notificationLevel).toBe('C3')
+    expect(normalized.quietHours.timeZone).toBe('Asia/Shanghai')
+    expect(normalized.webhook.url).toBe('http://127.0.0.1:9999/feishu')
   })
 })
