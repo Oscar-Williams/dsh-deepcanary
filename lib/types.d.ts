@@ -2,7 +2,7 @@ import type { AutomationRun } from './adapters/automation.js';
 import { ATTENTION_POLICY_VERSION, ATTENTION_PROTOCOL_VERSION } from './protocol.js';
 export { ATTENTION_POLICY_VERSION, ATTENTION_PROTOCOL_VERSION };
 /** Stable reason codes emitted by DeepCanary providers. */
-export type ReasonCode = 'HUMAN_APPROVAL_REQUIRED' | 'HUMAN_QUESTION_PENDING' | 'HOST_UNREACHABLE' | 'HOST_SUSPECTED_STALL' | 'TOOL_FAILURE_LOOP' | 'NO_MEANINGFUL_PROGRESS' | 'SUBAGENT_PRESSURE' | 'CONTEXT_PRESSURE' | 'COMPACTION_OCCURRED' | 'TASK_COMPLETED' | 'TASK_FAILED' | 'TASK_ABORTED' | 'COMPLETION_SUSPICIOUS' | 'HOST_STALL_RECOVERED';
+export type ReasonCode = 'HUMAN_APPROVAL_REQUIRED' | 'HUMAN_QUESTION_PENDING' | 'HOST_UNREACHABLE' | 'HOST_SUSPECTED_STALL' | 'TOOL_FAILURE_LOOP' | 'TOOL_SPIN_LOOP' | 'COMPACTION_CHURN' | 'NO_MEANINGFUL_PROGRESS' | 'SUBAGENT_PRESSURE' | 'CONTEXT_PRESSURE' | 'COMPACTION_OCCURRED' | 'TASK_COMPLETED' | 'TASK_FAILED' | 'TASK_ABORTED' | 'COMPLETION_SUSPICIOUS' | 'HOST_STALL_RECOVERED';
 /** Low-risk event classes that a user may silence persistently from the Inbox. */
 export type SuppressibleReasonCode = 'TASK_COMPLETED' | 'COMPACTION_OCCURRED' | 'SUBAGENT_PRESSURE';
 export declare const SUPPRESSIBLE_REASON_CODES: readonly SuppressibleReasonCode[];
@@ -92,9 +92,12 @@ export interface InboxItem extends AttentionVerdict {
     id: string;
     task?: TaskContext;
     sessionId?: string;
+    parentSessionId?: string;
     workspaceId?: string;
+    workspaceLabel?: string;
     sessionRef?: string;
     workspaceRef?: string;
+    milestone?: boolean;
     occurredAt: string;
     status: InboxStatus;
     snoozedUntil?: string;
@@ -128,8 +131,13 @@ export interface QuietHours {
     /** Empty string uses the Host local time zone. */
     timeZone?: string;
 }
-export type WebhookFormat = 'generic' | 'feishu' | 'dingtalk' | 'wecom' | 'bark' | 'ntfy';
+export type WebhookFormat = 'generic' | 'feishu' | 'dingtalk' | 'wecom' | 'bark' | 'ntfy' | 'slack' | 'discord' | 'telegram' | 'pushover';
 export type WebhookLevelScope = 'C3' | 'C2+';
+export type WorkspacePolicyMode = 'normal' | 'priority' | 'quiet';
+export interface WorkspacePolicyOverride {
+    alias?: string;
+    mode?: WorkspacePolicyMode;
+}
 export interface WebhookConfig {
     enabled: boolean;
     url: string;
@@ -137,7 +145,11 @@ export interface WebhookConfig {
     secret: string;
     /** Wait N minutes before escalating an unhandled C3 alert away from desk; 0 sends immediately. */
     escalationDelayMinutes: number;
+    /** Optional stage-2 escalation delay after stage-1 webhook; 0 disables second escalation. */
+    secondEscalationMinutes: number;
     levels: WebhookLevelScope;
+    /** Opt-in: include safe workspace basename/alias (never full paths) in metadata-only webhooks. */
+    includeWorkspaceLabel: boolean;
 }
 export interface PublicWebhookSettings {
     enabled: boolean;
@@ -145,7 +157,9 @@ export interface PublicWebhookSettings {
     format: WebhookFormat;
     hasSecret: boolean;
     escalationDelayMinutes: number;
+    secondEscalationMinutes: number;
     levels: WebhookLevelScope;
+    includeWorkspaceLabel: boolean;
 }
 export interface WebhookDeliveryStatus {
     enabled: boolean;
@@ -154,6 +168,7 @@ export interface WebhookDeliveryStatus {
     lastSentAt?: string;
     lastOutcome?: 'ok' | 'error';
     lastStatusCode?: number;
+    lastError?: string;
 }
 export interface WebhookTestResult {
     ok: boolean;
@@ -165,13 +180,17 @@ export interface DeepCanaryConfig {
     stateDir: string;
     notificationLevel: 'C1' | 'C2' | 'C3';
     openOnCritical: boolean;
+    soundEnabled: boolean;
+    tabTitleBadge: boolean;
     maxInterruptsPerHour: number;
     dedupeWindowMinutes: number;
     bundleWindowSeconds: number;
     longRunThresholdMinutes: number;
+    milestoneCompletionMinutes: number;
     subagentPressure: 'relaxed' | 'standard' | 'strict';
     quietHours: QuietHours;
     webhook: WebhookConfig;
+    workspacePolicies: Record<string, WorkspacePolicyOverride>;
     privacySafeSummary: boolean;
     healthPollSeconds: number;
     maxInboxItems: number;
@@ -187,13 +206,17 @@ export interface WorkspaceIdentity {
 export interface PublicSettings {
     notificationLevel: 'C1' | 'C2' | 'C3';
     openOnCritical: boolean;
+    soundEnabled: boolean;
+    tabTitleBadge: boolean;
     maxInterruptsPerHour: number;
     dedupeWindowMinutes: number;
     bundleWindowSeconds: number;
     longRunThresholdMinutes: number;
+    milestoneCompletionMinutes: number;
     subagentPressure: 'relaxed' | 'standard' | 'strict';
     quietHours: QuietHours;
     webhook: PublicWebhookSettings;
+    workspacePolicies: Record<string, WorkspacePolicyOverride>;
     privacySafeSummary: boolean;
     healthPollSeconds: number;
     maxInboxItems: number;
@@ -273,6 +296,9 @@ export interface PublicInboxItem {
     id: string;
     task?: TaskContext;
     sessionId?: string;
+    parentSessionId?: string;
+    workspaceLabel?: string;
+    milestone?: boolean;
     occurredAt: string;
     level: AttentionLevel;
     action: AttentionAction;

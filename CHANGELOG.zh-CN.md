@@ -2,6 +2,22 @@
 
 [English](CHANGELOG.md)
 
+## 0.2.1-rc.2 — 2026-12-13
+
+- **短期 P0 痛点全量闭环**：
+  - 修复点击浏览器系统通知回跳活动会话时的抢焦点 Bug：`handleNotificationClick` 在 `openSession` 成功后停留在目标会话（`layout.selectPanel(null)` 并标记 `seen`），仅在原会话关闭/不可达时回退到主收件箱。
+  - 新增过期系统通知自动回收：事项经 SSE 或状态刷新变为已处理/已恢复/已静默后，自动调用 `notif.close()` 清理桌面残留通知。
+  - 新增同源多标签页前台可见性协同（`TabPresenceCoordinator` / `BroadcastChannel`）：当标签页 A 正聚焦查看某会话的审批或对话时，后台标签页 B 自动跳过重复弹窗，且绝不关闭事项或撤销离席升级。
+  - 新增三层渐进式本地触达：浏览器标签页标题未读前缀（`tabTitleBadge`，退出自动还原）、可选纯 Web Audio 合成轻提示音（`soundEnabled`，零外部音频文件，遵守静默时段与前台去重），以及系统弹窗正文补齐 `[工作区名]` 上下文。
+  - 离席 Webhook 工业级加固：对齐飞书（body `timestamp+sign`）与钉钉（query `timestamp+sign`）官方原生加签，新增 `slack` / `discord` / `telegram` / `pushover` 渠道预设，支持可选安全工作区目录名/别名（`webhook.includeWorkspaceLabel`，绝不传完整路径）、二次阶梯升级（`webhook.secondEscalationMinutes`）、宿主重启按剩余延迟补发、指数退避重试及界面显式失败告警。
+- **中期防空转、子代理折叠与决策体验升级**：
+  - 新增零正文确定性“静默空转 / 烧 Token 循环”检测（`TOOL_SPIN_LOOP`：单工具或二元交替连续 6 次重复）与高频上下文压缩抖动检测（`COMPACTION_CHURN`：10 分钟内 ≥ 3 次），并强化后台任务结束后的静默挂死归因。
+  - 同父会话子代理的 C2 连续失败/空转按 `parentSessionId` 自动折叠归并，父会话结束或销毁时自动级联收敛非活跃子代理的陈旧 C2 告警。
+  - 新增可选长运行根任务里程碑完成提醒（`milestoneCompletionMinutes`）、工作区级安全策略覆盖（`workspacePolicies`：`normal`/`priority`/`quiet` 与别名）、主收件箱工作区筛选器、决策简报标签及 DSH `0.3.0` 远程移动端单手触控布局优化。
+- **长期生态扩展底座**：
+  - 开放受控只读扩展契约 `ctx.deepcanary`（`reportSignal` / `getSnapshot` / `getStatus` / `subscribe`），允许社区插件统一接入 DeepCanary 的分级、静默、预算与离席升级管道，严格封顶外部权威等级为 `derived`（绝不允许伪造 C3）并拦截敏感内容。
+  - 兼容监听 DSH `0.3.0` 的 `auto-resume/*`、`timeline/phase` 与 `team/task-*` 结构化只读事件。
+
 ## 0.2.1-rc.1 — 2026-12-12
 
 - 将宿主适配基线升级至 DeepSeek Harness `>=0.3.0-rc.1`、Node.js `^24.22.3 || >=26.13.1`、Cordis `~4.2.0` 与 React `19.3.x`。继续停留在 DSH `0.2.2-rc.5` 的用户固定使用 `dsh-deepcanary@0.2.0-rc.3`。

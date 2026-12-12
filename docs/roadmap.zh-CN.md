@@ -4,11 +4,13 @@
 
 DeepCanary 的核心目标是让开发者放心托管长时 DeepSeek Harness 任务，在真正需要人工介入时第一时间触达，并直接回到对应会话。
 
-## 0.2.1-rc.1（面向 DSH 0.3.0-rc.1）已交付能力
+## 0.2.1-rc.1 – 0.2.1-rc.2（面向 DSH 0.3.0-rc.1）已交付能力
 
 - 适配基线升级至 DeepSeek Harness `>=0.3.0-rc.1`、Node.js `^24.22.3 || >=26.13.1`、Cordis `~4.2.0` 与 React `19.3.x`（DSH `0.2.2-rc.5` 存量用户固定使用 `0.2.0-rc.3`）。
 - 通过标准模块元数据 `meta().stylesheets` 交付客户端样式并支持宿主托管 `@scope` 样式隔离，彻底移除手动 DOM 注入。
-- 侧边栏标记迁移至 `sidebar.session.row.trailing`（仅 C3/C2，C3 优先），可选接入原生会话状态面板 `sessionPanelActivities`，精简左下角 `QuickPeekDrawer` 为独立于主视图筛选状态的跨会话速览抽屉，并接入基于 `layout.panelInfo`、`sessions.retainInfo` 与 `uiSession.sessionStatus` 的前台可见性去重。
+- 侧边栏标记迁移至 `sidebar.session.row.trailing`（仅 C3/C2，C3 优先），可选接入原生会话状态面板 `sessionPanelActivities`，精简左下角 `QuickPeekDrawer` 为独立于主视图筛选状态的跨会话速览抽屉，并接入基于 `layout.panelInfo`、`sessions.retainInfo`、`uiSession.sessionStatus` 与同源多标签页 `BroadcastChannel` 的前台可见性去重。
+- 闭环本地与离席体验：系统通知点击直达活动会话不抢焦点、已处理事项自动回收桌面残留通知、零权限标签页标题计数与可选 Web Audio 合成轻提示音兜底；离席 Webhook 支持飞书/钉钉原生加签、Slack/Discord/Telegram/Pushover 预设、可选安全工作区名、二次阶梯升级、重启剩余延迟补发、指数退避重试与 UI 失败告警。
+- 落地零正文 `TOOL_SPIN_LOOP` 空转循环与 `COMPACTION_CHURN` 高频压缩止损检测、后台任务结束后静默挂死归因、同父会话子代理失败折叠与父终结级联收敛、长运行里程碑完成提醒、工作区筛选与安全策略覆盖、远程移动端单手触控优化、`auto-resume`/`timeline`/`agent-team` 只读事件适配，以及受控只读扩展接口 `ctx.deepcanary`。
 - 提问投影切换至 `getProjections(session, ['userQuestions'])` 并校验单元停更与水位，补齐 `run_code`/`cua_*`/`document_*` 长时工具识别与结构化 `errorCode` 归因，全部五项宿主契约迁移至 `@deepseek-ai/dsh-session-store`、`@deepseek-ai/dsh-session-data-persisted` 与 `@deepseek-ai/dsh-host-authentication-token`。
 
 ## 0.2.0-rc.1 – 0.2.0-rc.3 已交付能力

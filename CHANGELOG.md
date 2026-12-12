@@ -2,6 +2,22 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.1-rc.2 — 2026-12-13
+
+- **Short-Term P0 Closures**:
+  - Fixed `handleNotificationClick` focus-stealing when clicking a system notification for a live session: navigation now lands cleanly on the target Conversation view (`layout.selectPanel(null)` + `seen`) instead of switching back to DeepCanary's main Inbox panel.
+  - Added automatic stale OS notification dismissal (`notif.close()`) whenever an alert leaves `open`/`seen` state on live SSE/state updates.
+  - Added `BroadcastChannel`-based multi-tab foreground presence (`TabPresenceCoordinator`) so background tabs suppress redundant OS popups while another same-origin tab is actively viewing that session's conversation.
+  - Added three-tier progressive local reachability: browser tab title unread count prefix (`tabTitleBadge`, auto-restoring), optional pure Web Audio subtle synthesized chime (`soundEnabled`, zero external audio files, respects quiet hours & foreground dedupe), and `[workspaceLabel]` context in browser notification bodies.
+  - Hardened away-from-desk Webhooks: native Feishu/Lark (`timestamp` + `sign` in JSON body) and DingTalk (`timestamp` + `sign` query params) official signing, new `slack`, `discord`, `telegram`, and `pushover` channel presets, opt-in safe workspace basename/alias (`webhook.includeWorkspaceLabel`), stage-2 escalation ladder (`webhook.secondEscalationMinutes`), restart remaining-delay rescheduling, exponential backoff retries, and explicit UI delivery-failure surfacing.
+- **Mid-Term Stop-Loss, Rollup & Decision UX**:
+  - Added zero-body deterministic `TOOL_SPIN_LOOP` (1-cycle & 2-cycle repetitive tool-name patterns) and `COMPACTION_CHURN` (3+ compactions in 10m) detection, plus post-background-job silent hang attribution.
+  - Folded sibling subagent C2 failures/spins under their parent session (`parentSessionId`) and cascaded automatic recovery of inactive child C2 items when the parent session completes or disposes.
+  - Added optional long-run milestone completion notifications (`milestoneCompletionMinutes`), per-workspace safe policy overrides (`workspacePolicies`: `normal`/`priority`/`quiet` + alias), main-inbox workspace filter selector, briefing tags, and mobile (`remote-connection`) narrow-screen touch polish.
+- **Long-Term Host-Ready Extensibility**:
+  - Exposed controlled read-only `ctx.deepcanary` extension API (`reportSignal`, `getSnapshot`, `getStatus`, `subscribe`) so community plugins can share DeepCanary's noise governance and escalation pipeline while capping external authority at `derived` (never forging C3) and rejecting sensitive content.
+  - Added passive read-only recognition for DSH `0.3.0` `auto-resume/*`, `timeline/phase`, and `team/task-*` structured session events.
+
 ## 0.2.1-rc.1 — 2026-12-12
 
 - Upgraded the host baseline to DeepSeek Harness `>=0.3.0-rc.1`, Node.js `^24.22.3 || >=26.13.1`, Cordis `~4.2.0`, and React `19.3.x`. Users remaining on DSH `0.2.2-rc.5` stay pinned on `dsh-deepcanary@0.2.0-rc.3`.

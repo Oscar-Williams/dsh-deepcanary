@@ -20,6 +20,8 @@ export interface SessionFacts {
   sameToolFailures?: number
   lastFailedToolName?: string
   backgroundJobs?: number
+  /** True when previously running background jobs all settled while the turn stayed silent. */
+  postBackgroundHang?: boolean
 }
 
 export type ToolClass = 'long-running' | 'ordinary' | 'unknown'
@@ -150,6 +152,9 @@ export function isMeaningfulSessionEvent(eventType: string, data: Record<string,
     || eventType === 'agent/error'
     || eventType === 'subagent/start'
     || eventType === 'subagent/end'
+    || eventType === 'auto-resume/started'
+    || eventType === 'auto-resume/resumed'
+    || eventType === 'timeline/phase'
 }
 
 function shortHash(value: string): string {
@@ -265,7 +270,12 @@ export function signalsFromSessionEvent(session: SessionLike, event: SessionEven
     } else if (reason === 'blocked') {
       result.push(signal('session', 'HUMAN_QUESTION_PENDING', session, event, facts, evidence('session-event', 'runtime', ref, 'DSH reported a blocked turn that may require human input.'), visibilityData, 2, `${session.id}:human-needed`))
     } else if (reason === 'error' || reason === 'max-tokens') {
-      result.push(signal('session', 'TASK_FAILED', session, event, facts, evidence('session-event', 'runtime', ref, `DSH reported a terminal turn reason: ${reason}.`), visibilityData, 2, `${session.id}:failure`))
+      const parentId = session.header?.origin === 'subagent' ? session.header.parentSession : undefined
+      const bundle = parentId !== undefined ? `${parentId}:subagent-issues` : `${session.id}:failure`
+      result.push(signal('session', 'TASK_FAILED', session, event, facts, evidence('session-event', 'runtime', ref, `DSH reported a terminal turn reason: ${reason}.`), {
+        ...visibilityData,
+        ...(parentId !== undefined ? { parentSessionId: parentId } : {}),
+      }, 2, bundle))
     }
   }
 
@@ -295,13 +305,23 @@ export function signalsFromSessionEvent(session: SessionLike, event: SessionEven
   const failureCount = facts.sameToolFailures ?? facts.toolFailures
   if (eventType === 'tool/result' && toolResultFailed(data) && failureCount >= 3) {
     const errMeta = extractStructuredErrorMeta(data)
+    const parentId = session.header?.origin === 'subagent' ? session.header.parentSession : undefined
+    const bundle = parentId !== undefined ? `${parentId}:subagent-issues` : `${session.id}:tool-failure-loop`
     result.push(signal('tool', 'TOOL_FAILURE_LOOP', session, event, facts, evidence('tool-history', 'derived', ref, 'The same tool has produced repeated structured failures.'), {
       ...visibilityData,
       failureCount,
       toolName: facts.lastFailedToolName ?? facts.lastToolName ?? toolName,
+      ...(parentId !== undefined ? { parentSessionId: parentId } : {}),
       ...(errMeta.errorCode === undefined ? {} : { errorCode: errMeta.errorCode }),
       ...(errMeta.errorName === undefined ? {} : { errorName: errMeta.errorName }),
-    }, 2, `${session.id}:tool-failure-loop`))
+    }, 2, bundle))
+  }
+
+  if (eventType === 'team/task-failed' || eventType === 'team/task-blocked') {
+    const blocked = eventType === 'team/task-blocked'
+    result.push(signal('subagent', blocked ? 'NO_MEANINGFUL_PROGRESS' : 'TASK_FAILED', session, event, facts, evidence('session-event', 'runtime', ref, blocked
+      ? 'DSH agent team reported a blocked shared task.'
+      : 'DSH agent team reported a failed shared task.'), visibilityData, 2, `${session.id}:team`))
   }
 
   const contextMarker = `${eventType} ${typeof data.kind === 'string' ? data.kind : ''}`
@@ -393,14 +413,61 @@ export function signalFromStall(session: SessionLike, facts: SessionFacts, thres
     || (facts.activeToolCount !== undefined && facts.activeToolCount > 0 && facts.toolClass === 'long-running')
     ? thresholdMs * 2 : thresholdMs
   if (meaningfulIdleMs < effectiveThreshold) return undefined
-  const summary = facts.activeToolCount !== undefined && facts.activeToolCount > 0
-    ? 'A running DSH turn has not reported meaningful progress within the tool-aware liveness window.'
-    : 'No meaningful DSH session progress arrived within the configured liveness window.'
+  const summary = facts.postBackgroundHang === true
+    ? 'Background jobs finished, but the running session produced no follow-up progress within the liveness window.'
+    : facts.activeToolCount !== undefined && facts.activeToolCount > 0
+      ? 'A running DSH turn has not reported meaningful progress within the tool-aware liveness window.'
+      : 'No meaningful DSH session progress arrived within the configured liveness window.'
   return signal('host', 'HOST_SUSPECTED_STALL', session, { type: 'host/stall', time: now }, facts, evidence('runtime-probe', 'runtime', 'session/heartbeat', summary), {
     idleMs: meaningfulIdleMs,
     ...(facts.activeToolCount === undefined ? {} : { activeToolCount: facts.activeToolCount }),
     ...(facts.toolClass === undefined ? {} : { toolClass: facts.toolClass }),
+    ...(facts.postBackgroundHang === true ? { postBackgroundHang: true } : {}),
   }, 2, `${session.id}:stall`)
+}
+
+export function signalFromSpinLoop(
+  session: SessionLike,
+  detection: { pattern: 'single' | 'alternating'; toolName: string; cycleLength: number },
+  event?: SessionEventLike,
+  facts?: SessionFacts,
+): CanarySignal {
+  const parentId = session.header?.origin === 'subagent' ? session.header.parentSession : undefined
+  return signal(
+    'tool',
+    'TOOL_SPIN_LOOP',
+    session,
+    event ?? { type: 'tool/spin-loop', time: Date.now() },
+    facts,
+    evidence('tool-history', 'derived', `tool/spin:${detection.pattern}`, `Repeated ${detection.pattern} tool-name pattern (${detection.cycleLength} calls) without a turn or human boundary.`),
+    {
+      toolName: detection.toolName,
+      cycleLength: detection.cycleLength,
+      pattern: detection.pattern,
+      ...(parentId !== undefined ? { parentSessionId: parentId } : {}),
+    },
+    2,
+    parentId !== undefined ? `${parentId}:subagent-issues` : `${session.id}:tool-spin-loop`,
+  )
+}
+
+export function signalFromCompactionChurn(
+  session: SessionLike,
+  compactionCount: number,
+  event?: SessionEventLike,
+  facts?: SessionFacts,
+): CanarySignal {
+  return signal(
+    'session',
+    'COMPACTION_CHURN',
+    session,
+    event ?? { type: 'context/compaction-churn', time: Date.now() },
+    facts,
+    evidence('session-event', 'derived', 'context/compaction-churn', `Context compacted ${compactionCount} times within 10 minutes without turn completion.`),
+    { contextCompactions: compactionCount },
+    2,
+    `${session.id}:compaction-churn`,
+  )
 }
 
 export function signalFromStallRecovery(session: SessionLike, now = Date.now()): CanarySignal {

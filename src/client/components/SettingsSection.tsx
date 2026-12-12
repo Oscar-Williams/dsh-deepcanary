@@ -9,13 +9,17 @@ type EditableSettings = Omit<DeepCanaryConfig, 'stateDir'>
 const EDITABLE_KEYS: readonly (keyof EditableSettings & string)[] = [
   'notificationLevel',
   'openOnCritical',
+  'soundEnabled',
+  'tabTitleBadge',
   'maxInterruptsPerHour',
   'dedupeWindowMinutes',
   'bundleWindowSeconds',
   'longRunThresholdMinutes',
+  'milestoneCompletionMinutes',
   'subagentPressure',
   'quietHours',
   'webhook',
+  'workspacePolicies',
   'privacySafeSummary',
   'healthPollSeconds',
   'maxInboxItems',
@@ -24,13 +28,26 @@ const EDITABLE_KEYS: readonly (keyof EditableSettings & string)[] = [
 const DEFAULT_EDITABLE: EditableSettings = {
   notificationLevel: 'C2',
   openOnCritical: false,
+  soundEnabled: false,
+  tabTitleBadge: true,
   maxInterruptsPerHour: 3,
   dedupeWindowMinutes: 10,
   bundleWindowSeconds: 60,
   longRunThresholdMinutes: 5,
+  milestoneCompletionMinutes: 0,
   subagentPressure: 'standard',
   quietHours: { enabled: false, start: '22:00', end: '08:00', timeZone: '' },
-  webhook: { enabled: false, url: '', format: 'generic', secret: '', escalationDelayMinutes: 3, levels: 'C3' },
+  webhook: {
+    enabled: false,
+    url: '',
+    format: 'generic',
+    secret: '',
+    escalationDelayMinutes: 3,
+    secondEscalationMinutes: 0,
+    levels: 'C3',
+    includeWorkspaceLabel: false,
+  },
+  workspacePolicies: {},
   privacySafeSummary: true,
   healthPollSeconds: 15,
   maxInboxItems: 500,
@@ -52,6 +69,7 @@ function normalizeEditable(raw: unknown): EditableSettings {
     ...obj,
     quietHours: { ...DEFAULT_EDITABLE.quietHours, ...(obj.quietHours ?? {}) },
     webhook: { ...DEFAULT_EDITABLE.webhook, ...(obj.webhook ?? {}) },
+    workspacePolicies: { ...(obj.workspacePolicies ?? {}) },
   }
 }
 
@@ -258,6 +276,42 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
             onChange={e => edit('openOnCritical', e.target.checked)}
           />
         </div>
+
+        <div className="dc-field">
+          <label htmlFor="dc-sound-on">{controller.t('settings.soundEnabled')}</label>
+          <input
+            id="dc-sound-on"
+            type="checkbox"
+            disabled={!writable}
+            checked={value.soundEnabled}
+            onChange={e => edit('soundEnabled', e.target.checked)}
+          />
+        </div>
+
+        <div className="dc-field">
+          <label htmlFor="dc-title-badge">{controller.t('settings.tabTitleBadge')}</label>
+          <input
+            id="dc-title-badge"
+            type="checkbox"
+            disabled={!writable}
+            checked={value.tabTitleBadge}
+            onChange={e => edit('tabTitleBadge', e.target.checked)}
+          />
+        </div>
+
+        <div className="dc-field-stack">
+          <label htmlFor="dc-milestone">{controller.t('settings.milestoneCompletion')}</label>
+          <input
+            id="dc-milestone"
+            type="number"
+            className="dc-input"
+            min={0}
+            max={240}
+            disabled={!writable}
+            value={value.milestoneCompletionMinutes}
+            onChange={e => edit('milestoneCompletionMinutes', Math.max(0, Math.min(240, Number(e.target.value) || 0)))}
+          />
+        </div>
       </section>
 
       <section className="dc-card">
@@ -313,6 +367,16 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
       <section className="dc-card">
         <h3 className="dc-card-title">{controller.t('settings.webhookGroup')}</h3>
         <p className="dc-card-desc">{controller.t('settings.webhookDesc')}</p>
+        {clientState.snapshot?.status.delivery.webhook.lastOutcome === 'error' && (
+          <div className="dc-banner is-error">
+            {controller.t('health.webhookError', {
+              error: clientState.snapshot.status.delivery.webhook.lastError
+                ?? (clientState.snapshot.status.delivery.webhook.lastStatusCode
+                  ? `HTTP ${clientState.snapshot.status.delivery.webhook.lastStatusCode}`
+                  : 'error'),
+            })}
+          </div>
+        )}
 
         <div className="dc-field">
           <label htmlFor="dc-wh-on">{controller.t('settings.webhookEnabled')}</label>
@@ -341,6 +405,10 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
               <option value="wecom">WeCom</option>
               <option value="bark">Bark</option>
               <option value="ntfy">ntfy</option>
+              <option value="slack">Slack</option>
+              <option value="discord">Discord</option>
+              <option value="telegram">Telegram</option>
+              <option value="pushover">Pushover</option>
             </select>
           </div>
           <div className="dc-field-stack">
@@ -394,6 +462,32 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
               disabled={!writable}
               value={value.webhook.escalationDelayMinutes}
               onChange={e => edit('webhook', { ...value.webhook, escalationDelayMinutes: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })}
+            />
+          </div>
+        </div>
+
+        <div className="dc-grid-2">
+          <div className="dc-field-stack">
+            <label htmlFor="dc-wh-second-delay">{controller.t('settings.webhookSecondDelay')}</label>
+            <input
+              id="dc-wh-second-delay"
+              type="number"
+              className="dc-input"
+              min={0}
+              max={120}
+              disabled={!writable}
+              value={value.webhook.secondEscalationMinutes}
+              onChange={e => edit('webhook', { ...value.webhook, secondEscalationMinutes: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })}
+            />
+          </div>
+          <div className="dc-field" style={{ alignSelf: 'end', minHeight: 32 }}>
+            <label htmlFor="dc-wh-ws-label">{controller.t('settings.webhookIncludeWorkspace')}</label>
+            <input
+              id="dc-wh-ws-label"
+              type="checkbox"
+              disabled={!writable}
+              checked={value.webhook.includeWorkspaceLabel}
+              onChange={e => edit('webhook', { ...value.webhook, includeWorkspaceLabel: e.target.checked })}
             />
           </div>
         </div>

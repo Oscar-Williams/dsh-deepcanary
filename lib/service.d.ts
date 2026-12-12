@@ -121,7 +121,10 @@ export declare class DeepCanaryService {
     private onSubagentDelta;
     private onAgentError;
     private checkStalls;
+    private cascadeChildRecovery;
+    private rescheduleRestoredWebhooks;
     private maybeScheduleWebhook;
+    private scheduleSecondEscalation;
     private findBundle;
     private applyPolicy;
     private mergeBundle;

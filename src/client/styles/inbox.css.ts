@@ -977,6 +977,37 @@ body[data-ds-dark-theme] .dc-drawer {
   color: var(--dc-c3);
 }
 
+.dc-ws-select {
+  height: 28px;
+  max-width: 160px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--dc-border-strong);
+  background: var(--dc-surface);
+  color: var(--dc-text);
+  font-size: 12px;
+  font-family: inherit;
+}
+.dc-briefing-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 520px) {
+  .dc-actions .dc-btn {
+    min-height: 38px;
+    padding: 0 12px;
+  }
+  .dc-peek-card-actions .dc-btn {
+    min-height: 34px;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
 @media (forced-colors: active) {
   .dc-root, .dc-drawer, .dc-card, .dc-btn, .dc-row, .dc-peek-card {
     border-color: CanvasText;

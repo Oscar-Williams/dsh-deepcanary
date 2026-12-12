@@ -21,6 +21,8 @@ function primaryActionLabel(item: PublicInboxItem, controller: CanaryController)
     case 'HUMAN_QUESTION_PENDING': return controller.t('action.answerQuestion')
     case 'TASK_FAILED':
     case 'TOOL_FAILURE_LOOP':
+    case 'TOOL_SPIN_LOOP':
+    case 'COMPACTION_CHURN':
     case 'TASK_ABORTED':
     case 'HOST_SUSPECTED_STALL':
     case 'NO_MEANINGFUL_PROGRESS':
@@ -62,6 +64,7 @@ export function TaskDetail({
   }
 
   const meta = item.sessionId ? sessionMeta[item.sessionId] : undefined
+  const wsDisplay = item.workspaceLabel ?? meta?.workspaceLabel
   const sourceKey = (`source.${item.task?.kind ?? 'session'}`) as LocaleKey
   const stateKey = (`state.${item.status}`) as LocaleKey
   const suggestion = controller.formatSuggestion(item)
@@ -111,9 +114,9 @@ export function TaskDetail({
       </div>
 
       <div className="dc-breadcrumb">
-        {meta?.workspaceLabel && (
+        {wsDisplay && (
           <>
-            <span>{meta.workspaceLabel}</span>
+            <span>{wsDisplay}</span>
             <span>›</span>
           </>
         )}
@@ -131,6 +134,17 @@ export function TaskDetail({
           </>
         )}
       </div>
+
+      {(item.parentSessionId || item.milestone) && (
+        <div className="dc-briefing-strip">
+          {item.parentSessionId && (
+            <span className="dc-source-tag">{controller.t('detail.briefingParentRollup')}</span>
+          )}
+          {item.milestone && (
+            <span className="dc-source-tag">{controller.t('detail.briefingMilestone')}</span>
+          )}
+        </div>
+      )}
 
       <h2 className="dc-detail-title">{controller.formatReason(item)}</h2>
       {suggestion && <p className="dc-detail-suggestion">{suggestion}</p>}

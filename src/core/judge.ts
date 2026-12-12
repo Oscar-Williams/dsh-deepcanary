@@ -6,6 +6,8 @@ const c2Reasons = new Set<ReasonCode>([
   'HUMAN_QUESTION_PENDING',
   'HOST_SUSPECTED_STALL',
   'TOOL_FAILURE_LOOP',
+  'TOOL_SPIN_LOOP',
+  'COMPACTION_CHURN',
   'NO_MEANINGFUL_PROGRESS',
   'SUBAGENT_PRESSURE',
   'CONTEXT_PRESSURE',
@@ -87,6 +89,8 @@ function suggestionFor(reason: ReasonCode): string | undefined {
     case 'HOST_UNREACHABLE': return 'Check the DSH host and browser connection before continuing.'
     case 'HOST_SUSPECTED_STALL': return 'Inspect the session before deciding whether to resume or stop it.'
     case 'TOOL_FAILURE_LOOP': return 'Review the repeated tool failure and adjust the task or environment.'
+    case 'TOOL_SPIN_LOOP': return 'Inspect the session for a zero-progress repetitive tool loop before it burns more tokens.'
+    case 'COMPACTION_CHURN': return 'Context is compacting repeatedly without progress; consider summarizing or starting a fresh session.'
     case 'NO_MEANINGFUL_PROGRESS': return 'Review the session and decide whether the task needs adjustment.'
     case 'SUBAGENT_PRESSURE': return 'Review active subagents and their budgets; no automatic cancellation is performed.'
     case 'CONTEXT_PRESSURE': return 'Review the context state and consider a concise continuation.'
@@ -108,7 +112,7 @@ function suggestionKeyFor(reason: ReasonCode): string {
 
 function messageParamsFor(signal: CanarySignal): MessageParams | undefined {
   const params: MessageParams = {}
-  for (const key of ['threshold', 'failureCount', 'activeSubagents', 'idleMs', 'contextCompactions', 'backgroundJobs'] as const) {
+  for (const key of ['threshold', 'failureCount', 'activeSubagents', 'idleMs', 'contextCompactions', 'backgroundJobs', 'cycleLength', 'runMinutes'] as const) {
     const value = signal.data[key]
     if (typeof value === 'number' && Number.isFinite(value)) params[key] = value
   }
@@ -178,6 +182,8 @@ export function judgeSignal(signal: CanarySignal): AttentionVerdict {
       ? 'item.reason.TURN_COMPLETED_BACKGROUND'
       : signal.kind === 'HUMAN_QUESTION_PENDING' && signal.data.questionState === 'continued'
       ? 'item.reason.HUMAN_QUESTION_CONTINUED'
+      : signal.kind === 'TASK_COMPLETED' && signal.data.milestone === true
+      ? 'item.reason.LONG_TASK_COMPLETED'
       : signal.kind === 'TASK_COMPLETED' && signal.data.childCompletion === true
       ? 'item.reason.SUBTASK_COMPLETED' : messageKeyFor(signal.kind),
     ...(messageParams === undefined ? {} : { messageParams }),

@@ -3,9 +3,11 @@ import type { PublicInboxItem, PublicSnapshot, WebhookTestResult } from '../../t
 import { notificationGeneration, notificationKey } from '../../core/reminders.js'
 import { detectBrowserCapabilities, type BrowserCapabilities } from '../capabilities.js'
 import { shouldSuppressLocalPopup, type PendingInteractionFact } from '../foreground-dedupe.js'
+import { playSubtleChime, TabTitleBadge } from '../local-reach.js'
 import { claimNotificationBatch, type NotificationClaim } from '../notification-dispatch.js'
 import { handleNotificationClick } from '../attention-navigation.js'
 import { hasCatalogSession, openAttentionSession, type SessionNavigationContext } from '../session-navigation.js'
+import { TabPresenceCoordinator } from '../tab-presence.js'
 import { formatMessageText } from '../message-text.js'
 import { zh, type LocaleKey } from '../locales/zh.js'
 import { en } from '../locales/en.js'
@@ -26,6 +28,7 @@ export interface ClientState {
   drawerOpen: boolean
   activeTab: InboxTab
   levelFilter: LevelFilter
+  workspaceFilter: string
   search: string
   selectedId: string | undefined
   capabilities: BrowserCapabilities
@@ -84,7 +87,11 @@ export class CanaryController {
   private readonly listeners = new Set<() => void>()
   private readonly clientInstance = randomId()
   private readonly attemptedNotifications = new Set<string>()
-  private readonly activeNotifications = new Map<string, Notification>()
+  private readonly playedMilestoneSounds = new Set<string>()
+  private readonly activeNotifications = new Map<string, { itemId: string; notification: Notification }>()
+  private readonly tabTitleBadge = new TabTitleBadge()
+  private readonly tabPresence: TabPresenceCoordinator
+  private presenceTimer: ReturnType<typeof setInterval> | undefined
   private etag: string | undefined
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private sseAbort: AbortController | undefined
@@ -99,6 +106,7 @@ export class CanaryController {
 
   constructor(private readonly ctx: HostClientContext) {
     // Do not read optional Cordis 4.2 services directly on `ctx`; they attach via `ctx.inject(...)`.
+    this.tabPresence = new TabPresenceCoordinator(this.clientInstance)
     const initialLocale = this.detectLocale()
     this.state = {
       snapshot: undefined,
@@ -108,6 +116,7 @@ export class CanaryController {
       drawerOpen: false,
       activeTab: 'pending',
       levelFilter: 'all',
+      workspaceFilter: 'all',
       search: '',
       selectedId: undefined,
       capabilities: detectBrowserCapabilities(),
@@ -138,6 +147,7 @@ export class CanaryController {
     if (typeof document !== 'undefined') {
       const onVisibility = (): void => {
         this.patchState({ capabilities: detectBrowserCapabilities() })
+        this.publishTabPresence()
         if (document.visibilityState === 'visible') {
           void this.refresh(false)
           if (!this.state.sseConnected) this.restartEventStream()
@@ -145,6 +155,22 @@ export class CanaryController {
       }
       document.addEventListener('visibilitychange', onVisibility)
       this.cleanups.push(() => document.removeEventListener('visibilitychange', onVisibility))
+    }
+
+    if (typeof window !== 'undefined') {
+      const onFocusChange = (): void => { this.publishTabPresence() }
+      window.addEventListener('focus', onFocusChange)
+      window.addEventListener('blur', onFocusChange)
+      this.cleanups.push(() => {
+        window.removeEventListener('focus', onFocusChange)
+        window.removeEventListener('blur', onFocusChange)
+      })
+      this.publishTabPresence()
+      this.presenceTimer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus?.()) {
+          this.publishTabPresence()
+        }
+      }, 2_500)
     }
 
     void this.refresh(true)
@@ -156,12 +182,15 @@ export class CanaryController {
     this.disposed = true
     if (this.pollTimer !== undefined) clearTimeout(this.pollTimer)
     if (this.sseReconnectTimer !== undefined) clearTimeout(this.sseReconnectTimer)
+    if (this.presenceTimer !== undefined) clearInterval(this.presenceTimer)
     this.sseAbort?.abort()
+    this.tabPresence.dispose()
+    this.tabTitleBadge.restore()
     for (const cleanup of this.cleanups.splice(0)) {
       try { cleanup() } catch { /* ignore */ }
     }
-    for (const notification of this.activeNotifications.values()) {
-      try { notification.close() } catch { /* ignore */ }
+    for (const entry of this.activeNotifications.values()) {
+      try { entry.notification.close() } catch { /* ignore */ }
     }
     this.activeNotifications.clear()
   }
@@ -265,6 +294,10 @@ export class CanaryController {
     this.patchState({ levelFilter })
   }
 
+  setWorkspaceFilter(workspaceFilter: string): void {
+    this.patchState({ workspaceFilter })
+  }
+
   setSearch(search: string): void {
     this.patchState({ search })
   }
@@ -342,6 +375,10 @@ export class CanaryController {
         capabilities: detectBrowserCapabilities(),
         ...(selectedStillExists ? {} : { selectedId: snapshot.inbox[0]?.id }),
       })
+      this.reconcileActiveNotifications(snapshot)
+      const urgentCount = snapshot.inbox.filter(item => (item.level === 'C3' || item.level === 'C2') && (item.status === 'open' || item.status === 'seen')).length
+      this.tabTitleBadge.update(urgentCount, snapshot.settings.tabTitleBadge !== false)
+      this.maybePlayMilestoneSound(snapshot)
       void this.dispatchNotifications(snapshot)
     } catch {
       this.patchState({ loading: false, error: 'network-error' })
@@ -510,11 +547,56 @@ export class CanaryController {
     }, delayMs)
   }
 
+  private reconcileActiveNotifications(snapshot: PublicSnapshot): void {
+    const activeIds = new Set(
+      snapshot.inbox
+        .filter(item => item.status === 'open' || item.status === 'seen')
+        .map(item => item.id),
+    )
+    for (const [key, entry] of this.activeNotifications) {
+      if (!activeIds.has(entry.itemId)) {
+        try { entry.notification.close() } catch { /* ignore */ }
+        this.activeNotifications.delete(key)
+      }
+    }
+  }
+
+  private maybePlayMilestoneSound(snapshot: PublicSnapshot): void {
+    if (!snapshot.settings.soundEnabled || snapshot.status.delivery.quietHours.active) return
+    const now = Date.now()
+    for (const item of snapshot.activity ?? []) {
+      if (!item.milestone || item.reasonCode !== 'TASK_COMPLETED') continue
+      if (this.playedMilestoneSounds.has(item.id)) continue
+      this.playedMilestoneSounds.add(item.id)
+      const occurred = Date.parse(item.occurredAt)
+      if (Number.isFinite(occurred) && now - occurred <= 30_000) {
+        playSubtleChime('C1')
+      }
+    }
+  }
+
+  private currentMainViewSessionId(): string | undefined {
+    const ids = Object.keys(this.state.sessionMeta)
+    for (const sid of ids) {
+      if (this.isMainViewSession(sid)) return sid
+    }
+    return undefined
+  }
+
+  private publishTabPresence(): void {
+    const visible = typeof document !== 'undefined' && document.visibilityState === 'visible'
+    const focused = visible && typeof document !== 'undefined' && typeof document.hasFocus === 'function' && document.hasFocus()
+    const activePanelId = this.readActivePanelId()
+    const sessionId = focused && activePanelId === null ? this.currentMainViewSessionId() : undefined
+    this.tabPresence.publish({ focused, activePanelId, sessionId })
+  }
+
   private async dispatchNotifications(snapshot: PublicSnapshot): Promise<void> {
-    if (typeof window === 'undefined' || !('Notification' in window)) return
-    if (window.Notification.permission !== 'granted') return
+    if (typeof window === 'undefined') return
     const caps = detectBrowserCapabilities()
-    if (!caps.secureContext) return
+    const canPopup = 'Notification' in window && window.Notification.permission === 'granted' && caps.secureContext
+    const canSound = snapshot.settings.soundEnabled === true && !snapshot.status.delivery.quietHours.active
+    if (!canPopup && !canSound) return
 
     const claim = async (item: PublicInboxItem): Promise<NotificationClaim> => {
       try {
@@ -546,18 +628,25 @@ export class CanaryController {
       activePanelId: this.readActivePanelId(),
       isMainViewSession: (sessionId: string) => this.isMainViewSession(sessionId),
       getPendingInteraction: (sessionId: string) => this.readPendingInteraction(sessionId),
+      isFocusedInOtherTab: (sessionId: string) => this.tabPresence.isSessionFocusedElsewhere(sessionId),
     }
     const eligibleItems = snapshot.inbox.filter(item => !shouldSuppressLocalPopup(item, fg))
 
     for await (const item of claimNotificationBatch(eligibleItems, this.attemptedNotifications, claim)) {
       const key = notificationKey(item)
       this.attemptedNotifications.add(key)
+      if (canSound && (item.level === 'C3' || item.level === 'C2')) {
+        playSubtleChime(item.level)
+      }
+      if (!canPopup) continue
       const attemptId = await sha256Hex16(`${this.clientInstance}:${key}:${Date.now()}`)
       const titleKey = `notification.title.${item.reasonCode}`
       const title = (this.state.locale === 'zh' ? zh : en)[titleKey as LocaleKey] ?? `DeepCanary · ${item.level}`
       const sessionMeta = item.sessionId ? this.state.sessionMeta[item.sessionId] : undefined
-      const contextPrefix = sessionMeta?.title ? `${sessionMeta.title} · ` : ''
-      const bodyText = `${contextPrefix}${this.formatReason(item)}`
+      const wsLabel = item.workspaceLabel ?? sessionMeta?.workspaceLabel
+      const wsPart = wsLabel ? `[${wsLabel}] ` : ''
+      const titlePart = sessionMeta?.title ? `${sessionMeta.title} · ` : ''
+      const bodyText = `${wsPart}${titlePart}${this.formatReason(item)}`
       const tag = `dsh-deepcanary:${key}`
       const [notificationRef, tagRef, bodyFingerprint] = await Promise.all([
         sha256Hex16(`${key}:notification`),
@@ -591,7 +680,7 @@ export class CanaryController {
           tag,
           requireInteraction: item.level === 'C3',
         })
-        this.activeNotifications.set(key, notif)
+        this.activeNotifications.set(key, { itemId: item.id, notification: notif })
         reportStage('constructed')
         notif.onclick = () => {
           reportStage('clicked')
@@ -604,6 +693,11 @@ export class CanaryController {
             undefined,
             undefined,
             item.sessionId,
+            targetId => {
+              this.patchState({ drawerOpen: false })
+              try { this.ctx.layout?.selectPanel?.(null) } catch { /* ignore */ }
+              if (item.status === 'open') void this.performAction(targetId, 'seen')
+            },
           )
           this.activeNotifications.delete(key)
         }

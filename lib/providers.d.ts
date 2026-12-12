@@ -18,6 +18,8 @@ export interface SessionFacts {
     sameToolFailures?: number;
     lastFailedToolName?: string;
     backgroundJobs?: number;
+    /** True when previously running background jobs all settled while the turn stayed silent. */
+    postBackgroundHang?: boolean;
 }
 export type ToolClass = 'long-running' | 'ordinary' | 'unknown';
 export type TurnState = 'running' | 'terminal' | 'unknown';
@@ -87,5 +89,11 @@ export declare function signalFromAgentError(payload: {
 export declare function signalFromSubagentPressure(activeSubagents: number, threshold: number, now?: number): CanarySignal;
 export declare function signalFromHostProbe(ok: boolean, detail: string, now?: number, outageId?: string): CanarySignal | undefined;
 export declare function signalFromStall(session: SessionLike, facts: SessionFacts, thresholdMs: number, now?: number): CanarySignal | undefined;
+export declare function signalFromSpinLoop(session: SessionLike, detection: {
+    pattern: 'single' | 'alternating';
+    toolName: string;
+    cycleLength: number;
+}, event?: SessionEventLike, facts?: SessionFacts): CanarySignal;
+export declare function signalFromCompactionChurn(session: SessionLike, compactionCount: number, event?: SessionEventLike, facts?: SessionFacts): CanarySignal;
 export declare function signalFromStallRecovery(session: SessionLike, now?: number): CanarySignal;
 export declare function signalFromHostRecovery(outageId?: string, now?: number): CanarySignal;

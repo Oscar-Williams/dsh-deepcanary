@@ -6,10 +6,13 @@
       config:
         notificationLevel: 'C2'
         openOnCritical: false
+        soundEnabled: false
+        tabTitleBadge: true
         maxInterruptsPerHour: 3
         dedupeWindowMinutes: 10
         bundleWindowSeconds: 60
         longRunThresholdMinutes: 5
+        milestoneCompletionMinutes: 0
         subagentPressure: 'standard'
         quietHours:
           enabled: false
@@ -22,7 +25,10 @@
           format: 'generic'
           secret: ''
           escalationDelayMinutes: 3
+          secondEscalationMinutes: 0
           levels: 'C3'
+          includeWorkspaceLabel: false
+        workspacePolicies: {}
         privacySafeSummary: true
         healthPollSeconds: 15
         maxInboxItems: 500

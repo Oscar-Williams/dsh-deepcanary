@@ -2,11 +2,11 @@
 
 [简体中文](compatibility.zh-CN.md) · [Installation](../README.md#install)
 
-DeepCanary **0.2.1-rc.1** targets DeepSeek Harness `>=0.3.0-rc.1` on WebUI and Windows Desktop.
+DeepCanary **0.2.1-rc.2** targets DeepSeek Harness `>=0.3.0-rc.1` on WebUI and Windows Desktop.
 
 | DSH version | DeepCanary version | WebUI | Windows Desktop | Node.js for WebUI |
 | --- | --- | --- | --- | --- |
-| `0.3.0-rc.1` | `0.2.1-rc.1` | Tested | Pending DSH `0.3.0` desktop release | `^24.22.3 \|\| >=26.13.1` |
+| `0.3.0-rc.1` | `0.2.1-rc.2` | Tested | Pending DSH `0.3.0` desktop release | `^24.22.3 \|\| >=26.13.1` |
 | `0.2.2-rc.5` | `0.2.0-rc.3` | Tested | Official application tested | `>=24.9.0` |
 
 The package declares `engines.dsh = ">=0.3.0-rc.1"` and `engines.node = "^24.22.3 || >=26.13.1"`. Users on DSH `0.2.2-rc.5` should remain on `dsh-deepcanary@0.2.0-rc.3`.
@@ -26,7 +26,7 @@ Visual checks cover light and dark themes, narrow viewports, keyboard navigation
 
 Web notifications require browser permission for the DSH origin and a running page. Desktop notifications require a running Windows Desktop process. Fully quitting Desktop stops the local host and renderer.
 
-When you step away from your desk, optional Webhook escalation forwards metadata-only C3 or C2+ alerts over HTTPS to Generic JSON, Feishu, DingTalk, WeCom, Bark, or ntfy endpoints.
+When you step away from your desk, optional Webhook escalation forwards metadata-only C3 or C2+ alerts over HTTPS to Generic JSON, Feishu, DingTalk, WeCom, Bark, ntfy, Slack, Discord, Telegram, or Pushover endpoints.
 
 ## Host updates
 

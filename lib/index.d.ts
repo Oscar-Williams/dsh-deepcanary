@@ -11,6 +11,8 @@ export * from './types.js';
 export * from './providers.js';
 export { DedupeLedger, InterruptBudget } from './core/dedupe.js';
 export { DeliveryLedger } from './core/delivery.js';
+export { CompactionChurnTracker, ToolSpinTracker } from './core/loop-detector.js';
+export type { SpinLoopDetection } from './core/loop-detector.js';
 export { judgeSignal } from './core/judge.js';
 export { applyDeliveryPolicy, mergeBundleTrace, withBundleTrace, withRecoveryTrace } from './core/policy.js';
 export { formatClockInTimeZone, isQuietHoursAt, isValidTimeZone } from './core/time.js';
@@ -20,6 +22,8 @@ export type { DeepCanaryEvent, DshAdapter, RuntimeHealth, SessionSnapshot } from
 export { HostProbeEpoch } from './hostHealth.js';
 export type { HostProbeObservation, HostProbeState, HostProbeTransition } from './hostHealth.js';
 export { CanaryEventBus, createEventStreamResponse } from './host/event-bus.js';
-export { WebhookDispatcher, formatWebhookBody, signWebhookPayload } from './host/webhook.js';
+export { WebhookDispatcher, formatWebhookBody, signDingTalkPayload, signFeishuPayload, signWebhookPayload, } from './host/webhook.js';
+export { buildExternalCanarySignal, createExtensionApi } from './extension-api.js';
+export type { DeepCanaryExtensionApi, ExternalSignalInput } from './extension-api.js';
 export { DeepCanaryService } from './service.js';
 export declare function apply(ctx: Context, config?: DeepCanaryConfigInput | DeepCanaryRuntimeConfig): Promise<void>;

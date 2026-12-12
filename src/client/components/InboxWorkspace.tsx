@@ -37,6 +37,17 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
   const scheduledItems = snapshot?.scheduled ?? []
   const activityItems = snapshot?.activity ?? []
   const c3Count = pendingItems.filter(item => item.level === 'C3').length
+  const webhookStatus = snapshot?.status.delivery.webhook
+
+  const workspaceOptions = useMemo(() => {
+    const names = new Set<string>()
+    for (const item of [...pendingItems, ...scheduledItems, ...activityItems]) {
+      const meta = item.sessionId ? state.sessionMeta[item.sessionId] : undefined
+      const label = item.workspaceLabel ?? meta?.workspaceLabel
+      if (label) names.add(label)
+    }
+    return [...names].sort((a, b) => a.localeCompare(b))
+  }, [pendingItems, scheduledItems, activityItems, state.sessionMeta])
 
   const visibleItems = useMemo(() => {
     const raw: PublicInboxItem[] = state.activeTab === 'pending'
@@ -47,18 +58,20 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
     const query = state.search.trim().toLowerCase()
     return raw.filter(item => {
       if (state.activeTab === 'pending' && state.levelFilter !== 'all' && item.level !== state.levelFilter) return false
-      if (!query) return true
       const meta = item.sessionId ? state.sessionMeta[item.sessionId] : undefined
+      const itemWs = item.workspaceLabel ?? meta?.workspaceLabel
+      if (state.workspaceFilter !== 'all' && itemWs !== state.workspaceFilter) return false
+      if (!query) return true
       const haystack = [
         controller.formatReason(item),
         item.reasonCode,
         meta?.title,
-        meta?.workspaceLabel,
+        itemWs,
         typeof item.messageParams?.toolName === 'string' ? item.messageParams.toolName : '',
       ].filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(query)
     })
-  }, [state.activeTab, state.levelFilter, state.search, pendingItems, scheduledItems, activityItems, state.sessionMeta, controller])
+  }, [state.activeTab, state.levelFilter, state.workspaceFilter, state.search, pendingItems, scheduledItems, activityItems, state.sessionMeta, controller])
 
   const selectedItem = visibleItems.find(item => item.id === state.selectedId) ?? visibleItems[0]
 
@@ -183,7 +196,11 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
                 </div>
                 <div className="dc-health-row">
                   <span>{controller.t('health.webhookLabel')}</span>
-                  <strong>{controller.t(snapshot?.settings.webhook.enabled ? 'health.webhookOn' : 'health.webhookOff')}</strong>
+                  <strong>
+                    {webhookStatus?.lastOutcome === 'error'
+                      ? controller.t('health.webhookError', { error: webhookStatus.lastError ?? (webhookStatus.lastStatusCode ? `HTTP ${webhookStatus.lastStatusCode}` : 'error') })
+                      : controller.t(snapshot?.settings.webhook.enabled ? 'health.webhookOn' : 'health.webhookOff')}
+                  </strong>
                 </div>
                 {snapshot && (
                   <>
@@ -288,6 +305,20 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
                 </button>
               ))}
             </div>
+          )}
+
+          {variant === 'main' && workspaceOptions.length >= 2 && (
+            <select
+              className="dc-ws-select"
+              aria-label={controller.t('filter.allWorkspaces')}
+              value={workspaceOptions.includes(state.workspaceFilter) ? state.workspaceFilter : 'all'}
+              onChange={event => controller.setWorkspaceFilter(event.target.value)}
+            >
+              <option value="all">{controller.t('filter.allWorkspaces')}</option>
+              {workspaceOptions.map(ws => (
+                <option key={ws} value={ws}>{ws}</option>
+              ))}
+            </select>
           )}
 
           {state.activeTab === 'activity' && activityItems.length > 0 && (

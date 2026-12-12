@@ -31,7 +31,9 @@ describe('DeepCanary settings boundary', () => {
       format: 'generic',
       secret: '',
       escalationDelayMinutes: 3,
+      secondEscalationMinutes: 0,
       levels: 'C3',
+      includeWorkspaceLabel: false,
     })
     expect(() => sanitizeConfigPatch({ webhook: { url: 'ftp://invalid.example.com' } })).toThrow(/http/i)
     expect(() => sanitizeConfigPatch({ webhook: { format: 'unknown' as never } })).toThrow(/webhook\.format/)

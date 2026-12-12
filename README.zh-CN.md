@@ -51,19 +51,19 @@ DeepCanary 持续跟踪 DeepSeek Harness 中的运行会话、子代理、提问
 | **原生 DSH 界面集成** | 接入 DSH `0.3.0+` 原生双栏主视图、精简跨会话速览抽屉、可选原生会话状态面板活动、行尾 C3/C2 图标、悬停摘要及宿主托管 `@scope` 样式。 |
 | **多标签页实时 SSE 同步** | 通过 `GET /api/dsh-deepcanary/events` 推送版本增量事件并保留 ETag 兜底，多个窗口间即时同步状态变更。 |
 | **时区免打扰与打断预算** | 支持按 IANA 时区执行静默时段和每小时 C2 打断上限控制，同时保障权威 C3 阻塞事项及时送达。 |
-| **离席纯元数据 Webhook** | 超时未处理的 C3 或 C2 以上事项可自动升级至通用 JSON、飞书、钉钉、企业微信、Bark 或 ntfy，支持 HMAC-SHA256 签名。 |
+| **离席纯元数据 Webhook** | 超时未处理的 C3 或 C2 以上事项可自动升级至通用 JSON、飞书、钉钉、企业微信、Bark、ntfy、Slack、Discord、Telegram 或 Pushover，支持官方原生加签与二次阶梯升级。 |
 | **严格本地隐私边界** | 提示词、对话正文、工具参数、原始报错和凭据绝不写入插件状态文件，也绝不外发至通知或 Webhook。 |
 
 ---
 
 ## 安装
 
-DeepCanary **0.2.1-rc.1** 面向 DeepSeek Harness `>=0.3.0-rc.1`（WebUI 要求 Node.js `^24.22.3 || >=26.13.1`）。继续使用 DSH `0.2.2-rc.5` 的用户请固定安装 `dsh-deepcanary@0.2.0-rc.3`。尚未安装宿主时请先参考 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
+DeepCanary **0.2.1-rc.2** 面向 DeepSeek Harness `>=0.3.0-rc.1`（WebUI 要求 Node.js `^24.22.3 || >=26.13.1`）。继续使用 DSH `0.2.2-rc.5` 的用户请固定安装 `dsh-deepcanary@0.2.0-rc.3`。尚未安装宿主时请先参考 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
 
 ### Windows 桌面版
 
 1. 打开**插件 → 添加插件 → 安装第三方插件**。
-2. 在包名或地址栏输入 `dsh-deepcanary@0.2.1-rc.1`（DSH `>=0.3.0-rc.1`）或 `dsh-deepcanary@0.2.0-rc.3`（DSH `0.2.2-rc.5`），点击**安装**。
+2. 在包名或地址栏输入 `dsh-deepcanary@0.2.1-rc.2`（DSH `>=0.3.0-rc.1`）或 `dsh-deepcanary@0.2.0-rc.3`（DSH `0.2.2-rc.5`），点击**安装**。
 3. 按提示重启 DeepSeek Harness，随后从左侧导航栏或侧边栏底部的快速预览按钮打开 **DeepCanary**。
 
 ### WebUI
@@ -71,7 +71,7 @@ DeepCanary **0.2.1-rc.1** 面向 DeepSeek Harness `>=0.3.0-rc.1`（WebUI 要求 
 先停止正在运行的 DSH WebUI 进程，安装插件后再启动服务：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.1 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.2 --registry=https://registry.npmjs.org/
 dsh web
 ```
 
@@ -273,11 +273,11 @@ npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.3.0-rc.1
 
 ## 更新与卸载
 
-- **Windows 桌面版更新**：打开**插件 → 添加插件 → 安装第三方插件**，输入 `dsh-deepcanary@0.2.1-rc.1`（DSH `>=0.3.0-rc.1`）安装后重启生效。
+- **Windows 桌面版更新**：打开**插件 → 添加插件 → 安装第三方插件**，输入 `dsh-deepcanary@0.2.1-rc.2`（DSH `>=0.3.0-rc.1`）安装后重启生效。
 - **WebUI 更新**：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.1 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.2 --registry=https://registry.npmjs.org/
 ```
 
 - **WebUI 卸载**：
@@ -294,10 +294,10 @@ dsh plugin --profile web remove dsh-deepcanary
 
 | DSH 版本 | DeepCanary 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
 | --- | --- | --- | --- | --- |
-| `0.3.0-rc.1` | `0.2.1-rc.1` | 已验证 | 随 DSH `0.3.0` 桌面版就绪后验证 | `^24.22.3 \|\| >=26.13.1` |
+| `0.3.0-rc.1` | `0.2.1-rc.2` | 已验证 | 随 DSH `0.3.0` 桌面版就绪后验证 | `^24.22.3 \|\| >=26.13.1` |
 | `0.2.2-rc.5` | `0.2.0-rc.3`（固定） | 已验证 | 官方应用已验证 | `>=24.9.0` |
 
-插件 `0.2.1-rc.1` 声明 `engines.dsh = ">=0.3.0-rc.1"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。详见[兼容性说明](docs/compatibility.zh-CN.md)与[演进路线](docs/roadmap.zh-CN.md)。
+插件 `0.2.1-rc.2` 声明 `engines.dsh = ">=0.3.0-rc.1"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。详见[兼容性说明](docs/compatibility.zh-CN.md)与[演进路线](docs/roadmap.zh-CN.md)。
 
 ---
 

@@ -54,7 +54,7 @@ describe('DeepCanary attention navigation', () => {
     expect(order).toEqual(['focus', 'open:legacy-alert', 'navigate:/?session=legacy-session', 'close'])
   })
 
-  it('prefers the public DSH Session API for an existing historical target', () => {
+  it('prefers the public DSH Session API and stays on the session instead of hijacking back to Main Inbox', () => {
     const order: string[] = []
     handleNotificationClick(
       { close: () => { order.push('close') } },
@@ -65,8 +65,9 @@ describe('DeepCanary attention navigation', () => {
       url => { order.push(`navigate:${url}`) },
       '/?session=historical-session',
       'historical-session',
+      id => { order.push(`opened-session:${id}`) },
     )
-    expect(order).toEqual(['focus', 'session:historical-session', 'open:historical-alert', 'close'])
+    expect(order).toEqual(['focus', 'session:historical-session', 'opened-session:historical-alert', 'close'])
   })
 })
 

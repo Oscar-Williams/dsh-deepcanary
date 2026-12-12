@@ -20,7 +20,12 @@ export function positionSelectedAttention(
   return true
 }
 
-/** Complete the browser-notification return path in a deterministic order. */
+/**
+ * Complete the browser-notification return path in a deterministic order.
+ * When the native Session API accepts navigation to the live session, stay in the
+ * conversation view (calling `onSessionOpened` to dismiss overlays and mark seen)
+ * instead of hijacking the central view back to DeepCanary's main Inbox panel.
+ */
 export function handleNotificationClick(
   notification: { close: () => void },
   id: string,
@@ -30,17 +35,20 @@ export function handleNotificationClick(
   navigate?: (url: string) => void,
   url?: string,
   sessionId?: string,
+  onSessionOpened?: (id: string) => void,
 ): void {
   focus()
   const hasNativeSessionTarget = sessionId !== undefined && openSession !== undefined
-  const openedSession = sessionId !== undefined && openSession !== undefined
-    ? openSession(sessionId)
-    : false
-  open(id)
-  // A DSH session service may reject a stale or unknown id. In that case the
-  // caller keeps the Inbox open so the user can see the unavailable state;
-  // a guessed URL must not select a different session. URL fallback remains
-  // available only for hosts that do not provide the native session service.
-  if (!hasNativeSessionTarget && !openedSession && navigate !== undefined && url !== undefined) navigate(url)
+  const openedSession = hasNativeSessionTarget ? openSession(sessionId) : false
+  if (openedSession) {
+    onSessionOpened?.(id)
+  } else {
+    open(id)
+    // A DSH session service may reject a stale or unknown id. In that case the
+    // caller keeps the Inbox open so the user can see the unavailable state;
+    // a guessed URL must not select a different session. URL fallback remains
+    // available only for hosts that do not provide the native session service.
+    if (!hasNativeSessionTarget && navigate !== undefined && url !== undefined) navigate(url)
+  }
   notification.close()
 }

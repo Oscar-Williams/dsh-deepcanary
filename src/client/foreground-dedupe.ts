@@ -13,6 +13,8 @@ export interface ForegroundVisibilityState {
   readonly activePanelId: string | null | undefined
   readonly isMainViewSession: (sessionId: string) => boolean
   readonly getPendingInteraction: (sessionId: string) => PendingInteractionFact | undefined
+  /** Optional multi-tab presence check: true when another same-origin tab is actively viewing this session. */
+  readonly isFocusedInOtherTab?: (sessionId: string) => boolean
 }
 
 const approvalInteractionPattern = /approval|permission|confirm/i
@@ -28,16 +30,21 @@ function matchesHumanInteraction(item: PublicInboxItem, pending: PendingInteract
 }
 
 /**
- * Suppress a redundant local browser popup BEFORE claiming delivery only when this tab is
- * visible and focused, the central view is showing the Conversation (not a plugin or review panel),
- * the open Conversation matches the item's Session, and for C3 waits the exact pending request
- * is confirmed visible in DSH. Shared read marks never dismiss items or suppress escalation.
+ * Suppress a redundant local browser popup BEFORE claiming delivery only when:
+ * - this tab (or another same-origin tab via BroadcastChannel presence) is actively
+ *   visible and focused on the Conversation view (not a plugin or review panel),
+ * - the open Conversation matches the item's Session, and
+ * - for C3 waits, the exact pending request is confirmed visible in DSH.
+ * Shared read marks never dismiss items or suppress away-from-desk webhooks.
  */
 export function shouldSuppressLocalPopup(item: PublicInboxItem, fg: ForegroundVisibilityState): boolean {
   if (!item.sessionId) return false
-  if (fg.visibilityState !== 'visible' || !fg.hasFocus) return false
-  if (fg.activePanelId !== null) return false
-  if (!fg.isMainViewSession(item.sessionId)) return false
+  const localFocusedOnSession = fg.visibilityState === 'visible'
+    && fg.hasFocus
+    && fg.activePanelId === null
+    && fg.isMainViewSession(item.sessionId)
+  const peerFocusedOnSession = !localFocusedOnSession && fg.isFocusedInOtherTab?.(item.sessionId) === true
+  if (!localFocusedOnSession && !peerFocusedOnSession) return false
 
   if (item.reasonCode === 'HUMAN_APPROVAL_REQUIRED' || item.reasonCode === 'HUMAN_QUESTION_PENDING') {
     return matchesHumanInteraction(item, fg.getPendingInteraction(item.sessionId))

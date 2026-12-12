@@ -4,11 +4,13 @@
 
 DeepCanary helps developers run long-lived DeepSeek Harness sessions reliably, surface blocking requests immediately, and return to the exact task without noise.
 
-## Delivered in 0.2.1-rc.1 (DSH 0.3.0-rc.1)
+## Delivered in 0.2.1-rc.1 – 0.2.1-rc.2 (DSH 0.3.0-rc.1)
 
 - Upgraded baseline to DeepSeek Harness `>=0.3.0-rc.1`, Node.js `^24.22.3 || >=26.13.1`, Cordis `~4.2.0`, and React `19.3.x` (while DSH `0.2.2-rc.5` users stay pinned on `0.2.0-rc.3`).
 - Delivered client styles through standard `meta().stylesheets` for host-managed `@scope` isolation without manual DOM injection.
-- Migrated sidebar indicators to `sidebar.session.row.trailing` (C3/C2 only, C3 priority), integrated optional native `sessionPanelActivities` for the current session, streamlined `QuickPeekDrawer` for cross-session triage independent of main-inbox filters, and added foreground visibility deduplication via `layout.panelInfo`, `sessions.retainInfo`, and `uiSession.sessionStatus`.
+- Migrated sidebar indicators to `sidebar.session.row.trailing` (C3/C2 only, C3 priority), integrated optional native `sessionPanelActivities` for the current session, streamlined `QuickPeekDrawer` for cross-session triage independent of main-inbox filters, and added foreground visibility deduplication via `layout.panelInfo`, `sessions.retainInfo`, `uiSession.sessionStatus`, and multi-tab `BroadcastChannel` presence.
+- Closed key local & remote UX gaps: live-session notification clicks stay on the target Conversation view, resolved alerts auto-close stale OS toasts, zero-permission tab title badges and optional Web Audio chimes back up system popups, and Webhooks add official Feishu/DingTalk signing, Slack/Discord/Telegram/Pushover presets, opt-in safe workspace labels, restart remaining-delay rescheduling, stage-2 escalation ladder, exponential retries, and UI failure diagnostics.
+- Added zero-body `TOOL_SPIN_LOOP` & `COMPACTION_CHURN` stop-loss detection, post-background-job silent hang attribution, parent-session subagent failure rollup & termination cascade, long-run milestone completion notices, workspace filter & safe per-workspace policy overrides, mobile remote-connection touch polish, passive `auto-resume`/`timeline`/`agent-team` event handling, and the read-only `ctx.deepcanary` extension API.
 - Upgraded user-question projection reads to `getProjections(session, ['userQuestions'])` with stopped-unit/watermark checks, added `run_code`/`cua_*`/`document_*` long-running tool classification and structured `errorCode` attribution, and migrated all five host contracts to `@deepseek-ai/dsh-session-store`, `@deepseek-ai/dsh-session-data-persisted`, and `@deepseek-ai/dsh-host-authentication-token`.
 
 ## Delivered in 0.2.0-rc.1 – 0.2.0-rc.3

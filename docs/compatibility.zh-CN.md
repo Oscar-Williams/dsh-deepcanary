@@ -2,11 +2,11 @@
 
 [English](compatibility.md) · [安装说明](../README.zh-CN.md#安装)
 
-DeepCanary **0.2.1-rc.1** 面向 DeepSeek Harness `>=0.3.0-rc.1` 的 WebUI 与 Windows 桌面版。
+DeepCanary **0.2.1-rc.2** 面向 DeepSeek Harness `>=0.3.0-rc.1` 的 WebUI 与 Windows 桌面版。
 
 | DSH 版本 | DeepCanary 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
 | --- | --- | --- | --- | --- |
-| `0.3.0-rc.1` | `0.2.1-rc.1` | 已验证 | 待 DSH `0.3.0` 桌面版就绪后验收 | `^24.22.3 \|\| >=26.13.1` |
+| `0.3.0-rc.1` | `0.2.1-rc.2` | 已验证 | 待 DSH `0.3.0` 桌面版就绪后验收 | `^24.22.3 \|\| >=26.13.1` |
 | `0.2.2-rc.5` | `0.2.0-rc.3` | 已验证 | 官方安装包已验证 | `>=24.9.0` |
 
 插件声明 `engines.dsh = ">=0.3.0-rc.1"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。停留在 DSH `0.2.2-rc.5` 的用户请继续固定使用 `dsh-deepcanary@0.2.0-rc.3`。
@@ -26,7 +26,7 @@ DeepCanary 直接接入 DSH 0.3.0 及以上版本的原生前端布局：
 
 WebUI 通知需要浏览器允许当前 DSH 来源发送通知并保持页面运行；桌面版通知需要应用处于运行状态，完全退出应用后宿主与前端进程均会停止。
 
-在离席场景下，可启用纯元数据 Webhook 升级通知，将超时未处理的 C3 或 C2 以上提醒经 HTTPS 推送到通用 JSON、飞书、钉钉、企业微信、Bark 或 ntfy。
+在离席场景下，可启用纯元数据 Webhook 升级通知，将超时未处理的 C3 或 C2 以上提醒经 HTTPS 推送到通用 JSON、飞书、钉钉、企业微信、Bark、ntfy、Slack、Discord、Telegram 或 Pushover。
 
 ## 宿主升级适配
 
