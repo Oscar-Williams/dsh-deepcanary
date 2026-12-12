@@ -128,7 +128,7 @@ describe('DeepCanary Web contract', () => {
       expect(clientSource).toContain('sidebar.panellist')
       expect(clientSource).toContain('sidebar.footer.action')
       expect(clientSource).toContain('shell.overlay')
-      expect(clientSource).toContain('sidebar.session.row.leading')
+      expect(clientSource).toContain('sidebar.session.row.trailing')
       expect(injected).toHaveLength(0)
       expect(routes.size).toBe(8)
       // Lifetime is scoped by the public connection registry.

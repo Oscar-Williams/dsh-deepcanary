@@ -4,10 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { loadRuntime } from './runtime-checkout.mjs'
+import { createContractSession, mountSessionRuntime } from './contract-session-helper.mjs'
 
 const runtime = await loadRuntime(process.env.DSH_RUNTIME)
 const { Context } = await runtime.importPackage('@deepseek-ai/cordis')
-const { SessionStore } = await runtime.importPackage('@deepseek-ai/dsh-session')
 const { SessionProjectionRegistry } = await runtime.importPackage('@deepseek-ai/dsh-session-projection')
 const { AgentRegistry } = await runtime.importPackage('@deepseek-ai/dsh-agent')
 const { LocalJobRegistry } = await runtime.importPackage('@deepseek-ai/dsh-jobs-local')
@@ -28,13 +28,13 @@ async function check(name, predicate) {
   checks[name] = true
 }
 try {
-  fibers.push(await ctx.plugin(SessionStore))
+  fibers.push(...await mountSessionRuntime(ctx, runtime))
   fibers.push(await ctx.plugin(SessionProjectionRegistry))
   fibers.push(await ctx.plugin(AgentRegistry))
   fibers.push(await ctx.plugin(LocalJobRegistry))
-  const session = ctx.sessions.prepare('contract-background-owner')
-  leaves.push(ctx.sessions.enter(session))
-  ctx.sessions.announce(session)
+  const sessionHandle = await createContractSession(ctx, 'contract-background-owner')
+  const { session } = sessionHandle
+  leaves.push(() => sessionHandle.dispose())
   // A controlled carrier supplies ownership; the released registries own
   // registration, Session logging, waiter semantics and lifecycle events.
   leaves.push(ctx.agents.enter({ id: session.id, session, ctx }))
@@ -93,7 +93,7 @@ try {
 } finally {
   for (const resolve of resolvers) resolve({ status: 'killed' })
   await service?.dispose()
-  for (const leave of leaves.reverse()) leave()
+  for (const leave of leaves.reverse()) await leave()
   for (const fiber of fibers.reverse()) await fiber.dispose()
   await rm(directory, { recursive: true, force: true })
 }

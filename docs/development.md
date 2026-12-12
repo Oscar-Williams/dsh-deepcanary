@@ -2,7 +2,7 @@
 
 [简体中文](development.zh-CN.md) · [Contributing](../CONTRIBUTING.md)
 
-Use Node.js `>=24.9.0`, npm, and the committed `package-lock.json`. Development and host verification target DeepSeek Harness `>=0.2.2-rc.5`.
+Use Node.js `^24.22.3 || >=26.13.1`, npm, and the committed `package-lock.json`. Development and host verification target DeepSeek Harness `>=0.3.0-rc.1`.
 
 ## Prepare the source
 
@@ -28,10 +28,10 @@ npm run build
 
 ## Run host contracts
 
-Point `DSH_RUNTIME` to a directory containing `node_modules/@deepseek-ai/dsh` (`0.2.2-rc.5` or newer) and run the aggregate candidate verifier:
+Point `DSH_RUNTIME` to a directory containing `node_modules/@deepseek-ai/dsh` (`0.3.0-rc.1` or newer) and run the aggregate candidate verifier:
 
 ```sh
-npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.2.2-rc.5
+npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.3.0-rc.1
 ```
 
 To run a single host contract on PowerShell:
@@ -55,7 +55,7 @@ npm run verify:distribution
 Commit reviewed source, documentation, and `lib/`, then freeze the version declared in `package.json`:
 
 ```sh
-node scripts/freeze-local-candidate.mjs 0.2.0-rc.3
+node scripts/freeze-local-candidate.mjs 0.2.1-rc.1
 ```
 
 The generated archive and checksums are written under `output/releases/<version>/` and kept outside Git. See [Release guide](release-checklist.md).

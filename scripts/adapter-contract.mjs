@@ -4,35 +4,34 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { loadRuntime } from './runtime-checkout.mjs'
+import { createContractSession, mountSessionRuntime } from './contract-session-helper.mjs'
 
 // Controlled real public Session/projection objects; no model run, browser,
 // answerer attachment, native notification, or release-level compatibility claim.
 const runtime = await loadRuntime(process.env.DSH_RUNTIME)
 const { Context } = await runtime.importPackage('@deepseek-ai/cordis')
-const { SessionStore } = await runtime.importPackage('@deepseek-ai/dsh-session')
 const { SessionProjectionRegistry } = await runtime.importPackage('@deepseek-ai/dsh-session-projection')
 const { UserQuestionService } = await runtime.importPackage('@deepseek-ai/dsh-user-questions')
 const { createToolResultMessage, createUserMessage } = await runtime.importPackage('@deepseek-ai/dsh-llm')
 const { DeepCanaryService } = await import('../lib/service.js')
 const { ContextDshAdapter } = await import('../lib/adapters/dsh.js')
 const ctx = new Context()
-const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-020-contract-'))
+const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-021-contract-'))
 const fibers = []
 const checks = {}
 let service
-let leave
+let mainHandle
 async function check(name, predicate) {
   for (let attempt = 0; attempt < 100 && !predicate(); attempt++) await delay(10)
   assert.ok(predicate(), name)
   checks[name] = true
 }
 try {
-  fibers.push(await ctx.plugin(SessionStore))
+  fibers.push(...await mountSessionRuntime(ctx, runtime))
   fibers.push(await ctx.plugin(SessionProjectionRegistry))
   fibers.push(await ctx.plugin(UserQuestionService))
-  const session = ctx.sessions.prepare('contract-timed-question')
-  leave = ctx.sessions.enter(session)
-  ctx.sessions.announce(session)
+  mainHandle = await createContractSession(ctx, 'contract-timed-question')
+  const { session } = mainHandle
   session.append('turn/start', { turn: 1 })
   session.append('request/header', {
     header: { config: {}, tools: [{ name: 'ask_user_question', description: 'Controlled fixture', parameters: {
@@ -81,9 +80,8 @@ try {
     }
   }
   {
-    const failureSession = ctx.sessions.prepare('contract-tool-failure-metadata')
-    const leaveFailureSession = ctx.sessions.enter(failureSession)
-    ctx.sessions.announce(failureSession)
+    const failureHandle = await createContractSession(ctx, 'contract-tool-failure-metadata')
+    const failureSession = failureHandle.session
     try {
       failureSession.append('turn/start', { turn: 1 })
       const fail = (name, index) => {
@@ -109,11 +107,10 @@ try {
       checks.publicToolFailureHistoryMatchesLive = true
       failureSession.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     } finally {
-      leaveFailureSession()
+      await failureHandle.dispose()
     }
-    const mixedSession = ctx.sessions.prepare('contract-distinct-tool-failures')
-    const leaveMixedSession = ctx.sessions.enter(mixedSession)
-    ctx.sessions.announce(mixedSession)
+    const mixedHandle = await createContractSession(ctx, 'contract-distinct-tool-failures')
+    const mixedSession = mixedHandle.session
     try {
       mixedSession.append('turn/start', { turn: 1 })
       for (const [index, name] of ['read_file', 'search', 'write_file'].entries()) {
@@ -130,7 +127,7 @@ try {
       checks.distinctToolFailuresStayQuiet = true
       mixedSession.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     } finally {
-      leaveMixedSession()
+      await mixedHandle.dispose()
     }
   }
   console.log(JSON.stringify({ runtimeVersion: runtime.version, runtimeCommit: runtime.commit,
@@ -140,7 +137,7 @@ try {
   }, null, 2))
 } finally {
   await service?.dispose()
-  leave?.()
+  await mainHandle?.dispose()
   for (const fiber of fibers.reverse()) await fiber.dispose()
   await rm(directory, { recursive: true, force: true })
 }

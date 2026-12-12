@@ -4,12 +4,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { loadRuntime } from './runtime-checkout.mjs'
+import { createContractSession, mountSessionRuntime } from './contract-session-helper.mjs'
 
 // Controlled public Session/question facts, with an advanced clock for deadlines.
 // This contract runs no model/tool task and supplies no natural-use evidence.
 const runtime = await loadRuntime(process.env.DSH_RUNTIME)
 const { Context } = await runtime.importPackage('@deepseek-ai/cordis')
-const { SessionStore } = await runtime.importPackage('@deepseek-ai/dsh-session')
 const { SessionProjectionRegistry } = await runtime.importPackage('@deepseek-ai/dsh-session-projection')
 const { UserQuestionService } = await runtime.importPackage('@deepseek-ai/dsh-user-questions')
 const { createUserMessage } = await runtime.importPackage('@deepseek-ai/dsh-llm')
@@ -23,7 +23,7 @@ const checks = {}
 const originalNow = Date.now
 let now = originalNow()
 Date.now = () => now
-let service, leave
+let service, sessionHandle
 async function check(name, predicate) {
   for (let attempt = 0; attempt < 100 && !predicate(); attempt++) await delay(10)
   if (!predicate()) console.log(JSON.stringify({ check: name, reconciliation: service?.status().reconciliation,
@@ -34,12 +34,11 @@ async function check(name, predicate) {
 const claim = (generation, owner = 'controlled-renderer-a') => ({ notificationGeneration: generation,
   notificationClientInstance: owner, notificationExpiresAt: new Date(now + 30_000).toISOString() })
 try {
-  fibers.push(await ctx.plugin(SessionStore))
+  fibers.push(...await mountSessionRuntime(ctx, runtime))
   fibers.push(await ctx.plugin(SessionProjectionRegistry))
   fibers.push(await ctx.plugin(UserQuestionService))
-  const session = ctx.sessions.prepare('controlled-reminder-owner')
-  leave = ctx.sessions.enter(session)
-  ctx.sessions.announce(session)
+  sessionHandle = await createContractSession(ctx, 'controlled-reminder-owner')
+  const { session } = sessionHandle
   session.append('turn/start', { turn: 1 })
   session.append('request/header', { header: { config: {}, tools: [{ name: 'ask_user_question', description: 'Controlled contract',
     parameters: { type: 'object', properties: { questions: { type: 'array' }, timeout: { type: 'integer' } } } }] }, reason: 'initial' })
@@ -95,7 +94,7 @@ try {
 } finally {
   Date.now = originalNow
   await service?.dispose()
-  leave?.()
+  await sessionHandle?.dispose()
   for (const fiber of fibers.reverse()) await fiber.dispose()
   await rm(directory, { recursive: true, force: true })
 }

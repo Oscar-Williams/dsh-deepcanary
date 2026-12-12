@@ -2,6 +2,17 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.1-rc.1 — 2026-12-12
+
+- Upgraded the host baseline to DeepSeek Harness `>=0.3.0-rc.1`, Node.js `^24.22.3 || >=26.13.1`, Cordis `~4.2.0`, and React `19.3.x`. Users remaining on DSH `0.2.2-rc.5` stay pinned on `dsh-deepcanary@0.2.0-rc.3`.
+- Switched `lib/client.js` stylesheet delivery from manual DOM injection to standard module metadata (`meta().stylesheets`), enabling DSH `0.3.0` host-managed `@scope` style isolation without invoking the module factory.
+- Migrated the sidebar session indicator from `sidebar.session.row.leading` (replaced by DSH native dots during approvals/running/unread) to `sidebar.session.row.trailing` with distinct C3/C2 shapes and accessible labels (C3 takes priority).
+- Integrated optional DSH `0.3.0` `sessionPanelActivities` and `conversation.session.panel.activity.item.actions` so the native Session Panel surfaces current-session active C3/C2 or muted items with mute/unmute and jump-to-inbox actions (`showOnIsland: false`, read-only without `onStop`), while streamlining `QuickPeekDrawer` into a cross-session C3/C2 triage drawer independent of main-inbox tab and search state.
+- Added foreground visibility deduplication via `layout.panelInfo`, `sessions.retainInfo`, and optional `uiSession` / `uiSession.sessionStatus`: suppresses redundant local browser popups before claiming only when the tab is visible and focused on the exact Conversation displaying the matching interaction, while preserving alerts when viewing plugin/review panels and never allowing shared read marks to dismiss items or cancel away-from-desk escalation.
+- Upgraded `readUserQuestionFacts` to `getProjections(session, ['userQuestions'])` with strict `meta.userQuestions` registration, error, and watermark verification so stopped or stale projection units never trigger spurious C3 alerts or premature closure.
+- Extended long-running tool classification to cover DSH `0.3.0` `run_code`, `cua_run_code`, `cua_*`, and `document_*` tools, added privacy-safe structured `errorCode`/`errorName` extraction so single transient `INVALID_TOOL_ARGUMENTS` errors do not escalate, isolated all Cordis 4.2 event listeners, and hardened pre-send away-from-desk webhook re-verification.
+- Migrated all five host contract scripts to `@deepseek-ai/dsh-session-store`, `@deepseek-ai/dsh-session-data-persisted`, and `@deepseek-ai/dsh-host-authentication-token` (including authenticated SSE stream checks).
+
 ## 0.2.0-rc.3 — 2026-12-01
 
 - Rewrote `README.md` and `README.zh-CN.md` with structured capability tables, workflow guides, keyboard shortcut tables, webhook payload examples, authenticated API reference tables, and fresh bilingual light/dark/settings screenshots hosted for both GitHub and npm rendering.

@@ -24,6 +24,7 @@ import { StateWritePump } from './host/state-store.js'
 import { WebhookDispatcher, type WebhookFetchLike } from './host/webhook.js'
 import { buildDryRunSignal, normalizeDryRunRequest } from './host/dry-run.js'
 import {
+  extractStructuredErrorMeta,
   signalFromAgentError,
   signalFromHostRecovery,
   signalFromHostProbe,
@@ -276,7 +277,9 @@ export class DeepCanaryService {
       message => { this.logger.warn?.(`${PLUGIN_NAME}: ${message}`) },
     )
     this.ready = this.hydrate()
-    this.ctx.on?.('loader/volatile-update', () => this.applySettings(normalizeConfig(input)))
+    this.ctx.on?.('loader/volatile-update', () => {
+      try { this.applySettings(normalizeConfig(input)) } catch { /* isolate Cordis 4.2 listener */ }
+    })
   }
 
   start(): void {
@@ -303,18 +306,27 @@ export class DeepCanaryService {
 
     this.ctx.inject?.(['agents'], (agentCtx: any) => {
       agentCtx.on?.('agent/error', (payload: unknown) => {
-        const record = asRecord(payload)
-        const live = this.sessions.get(idOf(asRecord(record.agent)) ?? '')
-        if (live?.currentTurn !== undefined && typeof record.turn === 'number' && record.turn < live.currentTurn) return
-        this.onAgentError(record)
-        const signal = signalFromAgentError(record)
-        if (signal.task && live) signal.task.executionGeneration = hashMetadata(`execution:${live.id}:${live.executionStartSeq ?? live.startedAt}`)
-        void this.ingest(signal)
+        try {
+          const record = asRecord(payload)
+          const live = this.sessions.get(idOf(asRecord(record.agent)) ?? '')
+          if (live?.currentTurn !== undefined && typeof record.turn === 'number' && record.turn < live.currentTurn) return
+          const errMeta = extractStructuredErrorMeta(record)
+          // Single transient argument-format errors retry in DSH without escalating to a terminal failure alert.
+          if (errMeta.errorCode === 'INVALID_TOOL_ARGUMENTS' && record.terminal !== true) return
+          this.onAgentError(record)
+          const signal = signalFromAgentError(record)
+          if (signal.task && live) signal.task.executionGeneration = hashMetadata(`execution:${live.id}:${live.executionStartSeq ?? live.startedAt}`)
+          void this.ingest(signal)
+        } catch { /* isolate Cordis 4.2 listener */ }
       })
     })
     this.ctx.inject?.(['subagents'], (subagentCtx: any) => {
-      subagentCtx.on?.('subagent/start', () => this.onSubagentDelta(1))
-      subagentCtx.on?.('subagent/end', () => this.onSubagentDelta(-1))
+      subagentCtx.on?.('subagent/start', () => {
+        try { this.onSubagentDelta(1) } catch { /* isolate Cordis 4.2 listener */ }
+      })
+      subagentCtx.on?.('subagent/end', () => {
+        try { this.onSubagentDelta(-1) } catch { /* isolate Cordis 4.2 listener */ }
+      })
     })
     this.ctx.inject?.(['jobs', 'sessions'], (jobCtx: any) => {
       const registry = jobCtx.jobs
@@ -433,13 +445,17 @@ export class DeepCanaryService {
           this.logger.warn?.('DeepCanary could not reconcile automation receipt metadata.')
         }).finally(() => { queued = false })
       }
-      scheduleCtx.on?.('schedule/changed', () => { catalogDirty = true; runSync() })
+      scheduleCtx.on?.('schedule/changed', () => {
+        try { catalogDirty = true; runSync() } catch { /* isolate Cordis 4.2 listener */ }
+      })
       scheduleCtx.on?.('session/event', (session: unknown, event: { type?: string }) => {
-        if (!['turn/start', 'user/message', 'turn/end'].includes(event?.type ?? '')) return
-        const sid = idOf(session)
-        if (sid === undefined || !this.automation.hasActiveRunsForSession(sid)) return
-        dirtySessions.add(sid)
-        runSync()
+        try {
+          if (!['turn/start', 'user/message', 'turn/end'].includes(event?.type ?? '')) return
+          const sid = idOf(session)
+          if (sid === undefined || !this.automation.hasActiveRunsForSession(sid)) return
+          dirtySessions.add(sid)
+          runSync()
+        } catch { /* isolate Cordis 4.2 listener */ }
       })
       scheduleCtx.effect?.(() => () => { attached = false }, 'deepcanary: automation observation')
       runSync()
@@ -1605,14 +1621,20 @@ export class DeepCanaryService {
     if (!this.webhook.isEligible(this.config.webhook, item)) return
     const condition = notificationCondition(item)
     if (this.deliveryLedger.completed(item.id, condition, 'webhook')) return
-    const delayMs = item.level === 'C3'
-      ? this.config.webhook.escalationDelayMinutes * 60_000
-      : this.config.webhook.escalationDelayMinutes * 60_000
+    const delayMs = this.config.webhook.escalationDelayMinutes * 60_000
     this.webhook.schedule(
       item.id,
       this.config.webhook,
       delayMs,
-      () => this.find(item.id),
+      () => {
+        this.normalizeLifecycle(Date.now())
+        const current = this.find(item.id)
+        if (current === undefined) return undefined
+        if (!this.webhook.isEligible(this.config.webhook, current)) return undefined
+        if (!this.reminderAuthorityReady(current)) return undefined
+        if (this.deliveryLedger.completed(current.id, notificationCondition(current), 'webhook')) return undefined
+        return current
+      },
       (ok, attemptId) => {
         const current = this.find(item.id)
         if (current === undefined) return

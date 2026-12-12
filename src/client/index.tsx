@@ -2,14 +2,15 @@ import React, { useSyncExternalStore } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { SessionPanelActivities } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import { DEFAULT_SETTINGS_NAMESPACE } from '../protocol.js'
-import { ensureDeepCanaryStyles } from './styles/inbox.css.js'
-import { CanaryController, type HostClientContext } from './store/canary-controller.js'
+import { CanaryController, type HostClientContext, type UiSessionLike } from './store/canary-controller.js'
 import { InboxWorkspace } from './components/InboxWorkspace.js'
 import { QuickPeekDrawer, QuickPeekTrigger } from './components/QuickPeekDrawer.js'
-import { SessionRowDot, SessionRowHoverSummary } from './components/SessionRowIndicators.js'
+import { SessionRowTrailingIndicator, SessionRowHoverSummary } from './components/SessionRowIndicators.js'
 import { SettingsSection } from './components/SettingsSection.js'
 import { CanaryMarkIcon } from './components/Icons.js'
+import { createSessionPanelObservable, SessionPanelItemActions } from './session-panel.js'
 import { zh } from './locales/zh.js'
 import { en } from './locales/en.js'
 
@@ -27,14 +28,18 @@ interface ClientRuntimeContext extends HostClientContext {
     get: (namespace: string) => ConfigForm<unknown>
     whileServed?: (namespaces: readonly string[], setup: () => () => void) => () => void
   }
-  inject?: (services: string[], callback: (scoped: ClientRuntimeContext & { contextMenus?: ContextMenus }) => void) => void
+  inject?: (services: string[], callback: (scoped: ClientRuntimeContext & {
+    contextMenus?: ContextMenus
+    sessionPanelActivities?: SessionPanelActivities
+    uiSession?: UiSessionLike
+  }) => void) => void
   effect: (setup: () => (() => void) | void, label?: string) => void
   fiber?: { entry?: { options?: { id?: string } } }
 }
 
 function SidebarPanelIcon({ controller, size = 16 }: { controller: CanaryController; size?: number }): React.ReactElement {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
-  const pending = state.snapshot?.inbox ?? []
+  const pending = (state.snapshot?.inbox ?? []).filter(item => item.level === 'C3' || item.level === 'C2')
   const c3 = pending.some(item => item.level === 'C3')
   return (
     <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
@@ -49,8 +54,23 @@ function SidebarPanelIcon({ controller, size = 16 }: { controller: CanaryControl
   )
 }
 
-function MainWorkspaceEntry({ controller }: { controller: CanaryController }): React.ReactElement {
-  return <InboxWorkspace controller={controller} variant="main" />
+function MainWorkspaceEntry({
+  controller,
+  useDocumentViewport,
+  useMobile,
+}: {
+  controller: CanaryController
+  useDocumentViewport?: () => { readonly width: number; readonly height: number }
+  useMobile?: () => boolean
+}): React.ReactElement {
+  return (
+    <InboxWorkspace
+      controller={controller}
+      variant="main"
+      {...(useDocumentViewport === undefined ? {} : { useDocumentViewport })}
+      {...(useMobile === undefined ? {} : { useMobile })}
+    />
+  )
 }
 
 function SettingsIconEntry({ size = 16 }: { size?: number }): React.ReactElement {
@@ -63,14 +83,22 @@ export function apply(rawCtx: Context): void {
   const namespace = DEFAULT_SETTINGS_NAMESPACE
   const configForm = ctx.configForms.get(namespace)
 
-  ctx.effect(() => ensureDeepCanaryStyles(), 'deepcanary: client styles')
   ctx.effect(() => {
     controller.start()
     return () => controller.dispose()
   }, 'deepcanary: client controller')
   ctx.effect(() => ctx.locale?.register?.(LOCALE_NS, { zh, en }), 'deepcanary: locales')
 
-  // 1. Native global panel in DSH 0.2.2-rc.5 left navigation + main content area.
+  // Optional DSH 0.3.0 session status wiring for foreground deduplication.
+  ctx.inject?.(['uiSession'], scoped => {
+    controller.attachUiSession(scoped.uiSession)
+    scoped.effect(() => () => controller.attachUiSession(undefined), 'deepcanary: uiSession ref')
+  })
+  ctx.inject?.(['uiSession.sessionStatus'], scoped => {
+    controller.attachUiSession(scoped.uiSession)
+  })
+
+  // 1. Native global panel in DSH left navigation + main content area.
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',
     id: 'deepcanary',
@@ -87,7 +115,7 @@ export function apply(rawCtx: Context): void {
     inject: () => ({ controller }),
   }, MainWorkspaceEntry))
 
-  // 2. Lightweight quick-peek trigger + slide-over drawer for checking alerts without leaving a chat.
+  // 2. Streamlined cross-session quick-peek trigger + slide-over triage drawer.
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action',
     id: 'deepcanary-trigger',
@@ -103,14 +131,14 @@ export function apply(rawCtx: Context): void {
     inject: () => ({ controller }),
   }, QuickPeekDrawer))
 
-  // 3. Ambient session row status dot and hover card summary in DSH sidebar.
-  ctx.slots.inject('sidebar.session.row.leading', () => ctx.slots.register({
-    name: 'sidebar.session.row.leading',
-    id: 'deepcanary-row-dot',
+  // 3. Non-interactive trailing C3/C2 indicator (avoids native leading dot replacement) + hover summary.
+  ctx.slots.inject('sidebar.session.row.trailing', () => ctx.slots.register({
+    name: 'sidebar.session.row.trailing',
+    id: 'deepcanary-row-trailing',
     order: 20,
     locale: LOCALE_NS,
     inject: () => ({ controller }),
-  }, SessionRowDot))
+  }, SessionRowTrailingIndicator))
 
   ctx.slots.inject('sidebar.session.row.hover', () => ctx.slots.register({
     name: 'sidebar.session.row.hover',
@@ -120,7 +148,27 @@ export function apply(rawCtx: Context): void {
     inject: () => ({ controller }),
   }, SessionRowHoverSummary))
 
-  // 4. Native settings page & navigation icon (uses @deepseek-ai/dsh-client-ui-settings only, 0.2.3-safe).
+  // 4. Optional native DSH 0.3.0 Session Panel activity for the current session (C3/C2 or muted only).
+  ctx.inject?.(['sessionPanelActivities'], scoped => {
+    const activities = scoped.sessionPanelActivities
+    if (typeof activities?.register !== 'function') return
+    scoped.effect(() => activities.register({
+      id: 'deepcanary',
+      title: () => controller.t('brand.name'),
+      order: 120,
+      showOnIsland: false,
+      observe: sessionId => createSessionPanelObservable(controller, sessionId),
+    }), 'deepcanary: session panel activity')
+  })
+
+  ctx.slots.inject('conversation.session.panel.activity.item.actions', () => ctx.slots.register({
+    name: 'conversation.session.panel.activity.item.actions',
+    key: 'deepcanary',
+    locale: LOCALE_NS,
+    inject: () => ({ controller }),
+  }, SessionPanelItemActions))
+
+  // 5. Native settings page & navigation icon (uses @deepseek-ai/dsh-client-ui-settings only).
   if (typeof ctx.configForms.whileServed === 'function') {
     ctx.effect(() => ctx.configForms.whileServed!([namespace], () => ctx.slots.inject('settings.section', () => ctx.slots.register({
       name: 'settings.section',
@@ -146,7 +194,7 @@ export function apply(rawCtx: Context): void {
     id: namespace,
   }, SettingsIconEntry))
 
-  // 5. Unified DSH 0.2.2-rc.5 session context menu.
+  // 6. Unified DSH session context menu.
   ctx.inject?.(['contextMenus'], scoped => {
     const menus = scoped.contextMenus
     if (typeof menus?.register !== 'function') return

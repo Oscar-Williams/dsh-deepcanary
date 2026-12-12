@@ -13,10 +13,13 @@ const record = (value: unknown): value is Record<string, unknown> =>
 
 /** Consume only identities/state from the host projection; never inspect question/answer content. */
 export function readUserQuestionFacts(registry: unknown, session: unknown, lastSeq: number | undefined): UserQuestionFacts | undefined {
-  if (!record(registry) || typeof registry.snapshot !== 'function' || lastSeq === undefined) return undefined
+  if (!record(registry) || typeof registry.getProjections !== 'function' || lastSeq === undefined) return undefined
   try {
-    const snapshot: unknown = registry.snapshot(session)
-    if (!record(snapshot) || snapshot.asOfSeq !== lastSeq || !record(snapshot.values)) return undefined
+    const snapshot: unknown = registry.getProjections(session, ['userQuestions'])
+    if (!record(snapshot) || snapshot.asOfSeq !== lastSeq || snapshot.error !== undefined || !record(snapshot.values)) return undefined
+    if (!record(snapshot.meta)) return undefined
+    const unitMeta = snapshot.meta.userQuestions
+    if (!record(unitMeta) || unitMeta.registered !== true || unitMeta.error === true || unitMeta.seq !== lastSeq) return undefined
     const view = snapshot.values.userQuestions
     if (!record(view) || !Array.isArray(view.active) || !Array.isArray(view.settled)) return undefined
     const active: PendingQuestionFact[] = []
@@ -35,7 +38,7 @@ export function readUserQuestionFacts(registry: unknown, session: unknown, lastS
     }
     return { active, settledCallIds }
   } catch {
-    // An unavailable or stale projection is not proof that a pending question ended.
+    // An unavailable, stopped, or stale projection is not proof that a pending question ended.
     return undefined
   }
 }

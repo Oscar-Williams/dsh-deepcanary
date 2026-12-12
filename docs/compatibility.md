@@ -2,25 +2,23 @@
 
 [简体中文](compatibility.zh-CN.md) · [Installation](../README.md#install)
 
-DeepCanary **0.2.0-rc.3** uses one package across WebUI and Windows Desktop.
+DeepCanary **0.2.1-rc.1** targets DeepSeek Harness `>=0.3.0-rc.1` on WebUI and Windows Desktop.
 
-| DSH version | WebUI | Windows Desktop | Node.js for WebUI |
-| --- | --- | --- | --- |
-| `0.2.2-rc.5` | Tested | Official application tested | `>=24.9.0` |
-| `>=0.2.3-alpha.3` | Forward-compatible API surface | Planned after `0.2.3-rc.1` desktop release | `>=24.19.0` |
+| DSH version | DeepCanary version | WebUI | Windows Desktop | Node.js for WebUI |
+| --- | --- | --- | --- | --- |
+| `0.3.0-rc.1` | `0.2.1-rc.1` | Tested | Pending DSH `0.3.0` desktop release | `^24.22.3 \|\| >=26.13.1` |
+| `0.2.2-rc.5` | `0.2.0-rc.3` | Tested | Official application tested | `>=24.9.0` |
 
-The package declares `engines.dsh = ">=0.2.2-rc.5"` and `engines.node = ">=24.9.0"`. Earlier DSH versions such as `0.2.1-rc.5` and `0.2.2-alpha.3` are no longer supported starting with `0.2.0-rc.1`.
-
-To keep future DSH upgrades smooth, DeepCanary omits `@deepseek-ai/dsh-client-ui-settings-plugins`, which was removed in DSH `0.2.3-alpha.3`, and uses `@deepseek-ai/schemastery` `^3.19.0`.
+The package declares `engines.dsh = ">=0.3.0-rc.1"` and `engines.node = "^24.22.3 || >=26.13.1"`. Users on DSH `0.2.2-rc.5` should remain on `dsh-deepcanary@0.2.0-rc.3`.
 
 ## Interface
 
-DeepCanary integrates directly into the DSH 0.2.2+ client shell:
+DeepCanary integrates directly into the DSH 0.3.0+ client shell:
 
 - Native `sidebar.panellist` and `main` workspace panel for two-column task triage.
-- Lightweight `sidebar.footer.action` and `shell.overlay` quick-peek drawer for inspecting items without leaving an active chat.
-- Ambient `sidebar.session.row.leading` status dots, `sidebar.session.row.hover` summaries, and unified `contextMenus` session actions.
-- Native `settings.section` and `settings.section.icon` settings panel backed by `ConfigForm` transactions.
+- Streamlined `sidebar.footer.action` and `shell.overlay` cross-session quick-peek drawer independent of main-inbox tab/search state.
+- Non-interactive `sidebar.session.row.trailing` C3/C2 indicators (C3 priority), `sidebar.session.row.hover` summaries, optional `sessionPanelActivities` for the active session, and unified `contextMenus` session actions.
+- Native `settings.section` and `settings.section.icon` settings panel backed by `ConfigForm` transactions, plus host-managed `@scope` styles via `meta().stylesheets`.
 
 Visual checks cover light and dark themes, narrow viewports, keyboard navigation, and 200% browser zoom on Microsoft Edge.
 

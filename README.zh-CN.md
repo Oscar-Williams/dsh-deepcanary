@@ -7,8 +7,8 @@
 <p>
   <a href="https://www.npmjs.com/package/dsh-deepcanary"><img src="https://img.shields.io/npm/v/dsh-deepcanary/latest?label=npm&amp;style=flat&amp;color=2563eb" alt="npm 版本"></a>
   <a href="https://github.com/Oscar-Williams/dsh-deepcanary/actions/workflows/ci.yml"><img src="https://github.com/Oscar-Williams/dsh-deepcanary/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI 状态"></a>
-  <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.5-2563eb?style=flat" alt="DSH 兼容性"></a>
-  <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/Node-%3E%3D24.9.0-2563eb?style=flat" alt="Node.js 要求"></a>
+  <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.1-2563eb?style=flat" alt="DSH 兼容性"></a>
+  <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/Node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-2563eb?style=flat" alt="Node.js 要求"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a?style=flat" alt="MIT 许可证"></a>
 </p>
 
@@ -48,7 +48,7 @@ DeepCanary 持续跟踪 DeepSeek Harness 中的运行会话、子代理、提问
 | 能力维度 | 说明 |
 | --- | --- |
 | **确定性告警分级** | 基于 DSH 公开运行时状态将任务信号归类为 **C3** 阻塞待办、**C2** 失败或停滞、**C1** 常规动态与 **C0** 健康运行。 |
-| **原生 DSH 界面集成** | 接入 DSH `0.2.2+` 原生双栏主视图、侧边栏底部快速预览抽屉、会话列表状态点、悬停摘要及会话右键菜单。 |
+| **原生 DSH 界面集成** | 接入 DSH `0.3.0+` 原生双栏主视图、精简跨会话速览抽屉、可选原生会话状态面板活动、行尾 C3/C2 图标、悬停摘要及宿主托管 `@scope` 样式。 |
 | **多标签页实时 SSE 同步** | 通过 `GET /api/dsh-deepcanary/events` 推送版本增量事件并保留 ETag 兜底，多个窗口间即时同步状态变更。 |
 | **时区免打扰与打断预算** | 支持按 IANA 时区执行静默时段和每小时 C2 打断上限控制，同时保障权威 C3 阻塞事项及时送达。 |
 | **离席纯元数据 Webhook** | 超时未处理的 C3 或 C2 以上事项可自动升级至通用 JSON、飞书、钉钉、企业微信、Bark 或 ntfy，支持 HMAC-SHA256 签名。 |
@@ -58,12 +58,12 @@ DeepCanary 持续跟踪 DeepSeek Harness 中的运行会话、子代理、提问
 
 ## 安装
 
-DeepCanary **0.2.0-rc.3** 使用同一个发布包同时适配 **Windows 桌面版** 与 **WebUI**，要求 DeepSeek Harness `>=0.2.2-rc.5`。WebUI 需要 Node.js `>=24.9.0`，Windows 桌面版自带运行环境。尚未安装宿主时请先参考 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
+DeepCanary **0.2.1-rc.1** 面向 DeepSeek Harness `>=0.3.0-rc.1`（WebUI 要求 Node.js `^24.22.3 || >=26.13.1`）。继续使用 DSH `0.2.2-rc.5` 的用户请固定安装 `dsh-deepcanary@0.2.0-rc.3`。尚未安装宿主时请先参考 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
 
 ### Windows 桌面版
 
 1. 打开**插件 → 添加插件 → 安装第三方插件**。
-2. 在包名或地址栏输入 `dsh-deepcanary@0.2.0-rc.3`，点击**安装**。
+2. 在包名或地址栏输入 `dsh-deepcanary@0.2.1-rc.1`（DSH `>=0.3.0-rc.1`）或 `dsh-deepcanary@0.2.0-rc.3`（DSH `0.2.2-rc.5`），点击**安装**。
 3. 按提示重启 DeepSeek Harness，随后从左侧导航栏或侧边栏底部的快速预览按钮打开 **DeepCanary**。
 
 ### WebUI
@@ -71,7 +71,7 @@ DeepCanary **0.2.0-rc.3** 使用同一个发布包同时适配 **Windows 桌面�
 先停止正在运行的 DSH WebUI 进程，安装插件后再启动服务：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.3 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.1 --registry=https://registry.npmjs.org/
 dsh web
 ```
 
@@ -264,7 +264,7 @@ npm run verify:distribution
 如需运行包含 5 项真实 DSH 宿主契约在内的全部 12 项候选验证：
 
 ```sh
-npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.2.2-rc.5
+npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.3.0-rc.1
 ```
 
 完整开发文档见 [docs/README.zh-CN.md](docs/README.zh-CN.md)，包含[架构说明](docs/architecture.zh-CN.md)、[DSH 公开接口](docs/dsh-surface-audit.zh-CN.md)、[开发指南](docs/development.zh-CN.md)、[Web 与桌面测试](docs/dual-host-acceptance.zh-CN.md)与[贡献指南](CONTRIBUTING.zh-CN.md)。
@@ -273,11 +273,11 @@ npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.2.2-rc.5
 
 ## 更新与卸载
 
-- **Windows 桌面版更新**：打开**插件 → 添加插件 → 安装第三方插件**，输入 `dsh-deepcanary@0.2.0-rc.3` 安装后重启生效。
+- **Windows 桌面版更新**：打开**插件 → 添加插件 → 安装第三方插件**，输入 `dsh-deepcanary@0.2.1-rc.1`（DSH `>=0.3.0-rc.1`）安装后重启生效。
 - **WebUI 更新**：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.0-rc.3 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.1 --registry=https://registry.npmjs.org/
 ```
 
 - **WebUI 卸载**：
@@ -292,12 +292,12 @@ dsh plugin --profile web remove dsh-deepcanary
 
 ## 兼容性
 
-| DSH 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
-| --- | --- | --- | --- |
-| `0.2.2-rc.5` | 已验证 | 官方应用已验证 | `>=24.9.0` |
-| `>=0.2.3-alpha.3` | 公开接口前向兼容 | 计划在 `0.2.3-rc.1` 桌面版发布后跟进 | `>=24.19.0` |
+| DSH 版本 | DeepCanary 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
+| --- | --- | --- | --- | --- |
+| `0.3.0-rc.1` | `0.2.1-rc.1` | 已验证 | 随 DSH `0.3.0` 桌面版就绪后验证 | `^24.22.3 \|\| >=26.13.1` |
+| `0.2.2-rc.5` | `0.2.0-rc.3`（固定） | 已验证 | 官方应用已验证 | `>=24.9.0` |
 
-插件声明 `engines.dsh = ">=0.2.2-rc.5"`，且已移除 DSH `0.2.3-alpha.3` 中删除的 `@deepseek-ai/dsh-client-ui-settings-plugins` 依赖以保障后续平滑升级。详见[兼容性说明](docs/compatibility.zh-CN.md)与[演进路线](docs/roadmap.zh-CN.md)。
+插件 `0.2.1-rc.1` 声明 `engines.dsh = ">=0.3.0-rc.1"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。详见[兼容性说明](docs/compatibility.zh-CN.md)与[演进路线](docs/roadmap.zh-CN.md)。
 
 ---
 

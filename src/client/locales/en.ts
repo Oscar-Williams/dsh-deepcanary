@@ -10,6 +10,15 @@ export const en: Record<LocaleKey, string> = {
   'nav.closeDrawer': 'Close Quick Peek',
   'nav.openSettings': 'Alert Settings',
 
+  'peek.title': 'Cross-Session Triage',
+  'peek.summary': '{total} waiting ({c3} C3 · {c2} C2)',
+  'peek.openAll': 'View Full Inbox',
+  'peek.emptyTitle': 'No urgent items waiting',
+  'peek.emptyBody': 'Approvals, questions, and repeated failures across other sessions appear here by wait time.',
+  'panel.mutedPrefix': 'Muted',
+  'row.indicatorC3': 'DeepCanary C3 blocking: {reason}',
+  'row.indicatorC2': 'DeepCanary C2 issue: {reason}',
+
   'tabs.pending': 'Pending',
   'tabs.scheduled': 'Scheduled',
   'tabs.activity': 'Activity',

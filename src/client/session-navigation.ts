@@ -4,6 +4,9 @@ export interface SessionNavigationContext {
   uiWorkspace?: { openSession: (sessionId: string) => void }
   sessions: {
     open?: (sessionId: string) => void
+    retainInfo?: (sessionId: string) => {
+      getSnapshot?: () => { readonly retainedBy?: Readonly<Record<string, number | undefined>> }
+    }
     list?: {
       getSnapshot?: () => { phase: string; ids: readonly string[]; byId?: Record<string, { title?: string }> }
       subscribe?: (listener: () => void) => () => void
@@ -27,7 +30,8 @@ export function openAttentionSession(ctx: SessionNavigationContext, sessionId: s
   if (ctx.sessions.list?.getSnapshot !== undefined && !hasCatalogSession(ctx, sessionId)) return false
   try {
     // Resolve at click time: optional services can activate after our client.
-    const workspace = ctx.get?.('uiWorkspace') ?? ctx.uiWorkspace
+    // Never access undeclared Cordis 4.2 properties directly on ctx when ctx.get is available.
+    const workspace = typeof ctx.get === 'function' ? ctx.get('uiWorkspace') : ctx.uiWorkspace
     if (workspace !== null && typeof workspace === 'object'
       && 'openSession' in workspace && typeof workspace.openSession === 'function') {
       workspace.openSession(sessionId)

@@ -1,9 +1,7 @@
 /**
- * Pure DSH 0.2.2-rc.5 design-platform token stylesheet.
- * Automatically adapts to Light, Dark, and custom user themes without hardcoded palette overrides.
+ * Pure DSH 0.3.0 design-platform token stylesheet.
+ * Delivered through module metadata (`meta().stylesheets`) for host-managed `@scope` isolation.
  */
-export const DEEPCANARY_STYLE_ID = 'dsh-deepcanary-styles-v2'
-
 export const deepcanaryCss = `
 .dc-root {
   --dc-bg: var(--dsw-alias-bg-base, #ffffff);
@@ -742,6 +740,106 @@ body[data-ds-dark-theme] .dc-drawer {
 .dc-row-dot-ambient.is-C3 { background: var(--dsw-alias-state-error-primary, #dc2626); }
 .dc-row-dot-ambient.is-C2 { background: var(--dsw-alias-state-warn-primary, #d97706); }
 
+.dc-row-trailing-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.dc-row-trailing-icon.is-C3 { color: var(--dsw-alias-state-error-primary, #dc2626); }
+.dc-row-trailing-icon.is-C2 { color: var(--dsw-alias-state-warn-primary, #d97706); }
+
+.dc-panel-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #5a6475);
+  cursor: pointer;
+}
+.dc-panel-action-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.08));
+  color: var(--dsw-alias-label-primary, #182238);
+}
+
+/* Streamlined Cross-Session Quick-Peek Drawer */
+.dc-peek-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--dc-text-2);
+  padding: 0 6px;
+}
+.dc-peek-summary-bar {
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--dc-border);
+  background: var(--dc-surface-subtle);
+  font-size: 12px;
+  color: var(--dc-text-2);
+  flex-shrink: 0;
+}
+.dc-peek-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--dc-bg);
+}
+.dc-peek-card {
+  border: 1px solid var(--dc-border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: var(--dc-surface);
+  display: grid;
+  gap: 6px;
+}
+.dc-peek-card-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dc-peek-card-top .dc-row-time {
+  margin-left: auto;
+}
+.dc-peek-card-reason {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--dc-text);
+  line-height: 1.35;
+}
+.dc-peek-card-origin {
+  font-size: 12px;
+  color: var(--dc-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dc-peek-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+.dc-peek-footer {
+  padding: 10px 12px;
+  border-top: 1px solid var(--dc-border);
+  background: var(--dc-surface);
+  flex-shrink: 0;
+}
+
 .dc-hover-line {
   display: flex;
   align-items: center;
@@ -880,7 +978,7 @@ body[data-ds-dark-theme] .dc-drawer {
 }
 
 @media (forced-colors: active) {
-  .dc-root, .dc-drawer, .dc-card, .dc-btn, .dc-row {
+  .dc-root, .dc-drawer, .dc-card, .dc-btn, .dc-row, .dc-peek-card {
     border-color: CanvasText;
   }
   .dc-row[aria-selected="true"]::before {
@@ -888,12 +986,3 @@ body[data-ds-dark-theme] .dc-drawer {
   }
 }
 `
-
-export function ensureDeepCanaryStyles(): void {
-  if (typeof document === 'undefined') return
-  if (document.getElementById(DEEPCANARY_STYLE_ID)) return
-  const style = document.createElement('style')
-  style.id = DEEPCANARY_STYLE_ID
-  style.textContent = deepcanaryCss
-  document.head.appendChild(style)
-}

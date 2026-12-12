@@ -68,8 +68,8 @@ export function auditPackage(bytes, expected, scanner) {
     files.push({ path: name, bytes: content.length, sha256: scanner.scan('npm:' + name, content) })
   }
   const client = entries.get('lib/client.js').toString('utf8')
-  if (!client.includes('window.__ModuleLoader__.load') || !client.includes('factory:')) {
-    throw new Error('Candidate client is not a DSH module factory')
+  if (!client.includes('window.__ModuleLoader__.load') || !client.includes('factory:') || !client.includes('meta:') || !client.includes('stylesheets')) {
+    throw new Error('Candidate client is not a DSH 0.3.0 module factory with stylesheets metadata')
   }
   const protocol = entries.get('lib/protocol.js').toString('utf8')
   if (!protocol.includes(`PLUGIN_VERSION = '${pkg.version}'`)) {

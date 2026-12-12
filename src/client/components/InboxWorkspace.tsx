@@ -9,22 +9,28 @@ interface InboxWorkspaceProps {
   controller: CanaryController
   variant: 'main' | 'drawer'
   onCloseDrawer?: () => void
+  useDocumentViewport?: () => { readonly width: number; readonly height: number }
+  useMobile?: () => boolean
 }
 
-export function InboxWorkspace({ controller, variant, onCloseDrawer }: InboxWorkspaceProps): React.ReactElement {
+export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocumentViewport, useMobile }: InboxWorkspaceProps): React.ReactElement {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const [healthOpen, setHealthOpen] = useState(false)
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const [narrowDetailMode, setNarrowDetailMode] = useState(false)
-  const [narrowViewport, setNarrowViewport] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 820 : false))
+  const hostViewport = useDocumentViewport?.()
+  const hostMobile = useMobile?.()
+  const [fallbackNarrow, setFallbackNarrow] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 820 : false))
 
   useEffect(() => {
-    if (typeof window === 'undefined') return
-    const onResize = (): void => { setNarrowViewport(window.innerWidth < 820) }
+    if (useDocumentViewport !== undefined || useMobile !== undefined || typeof window === 'undefined') return
+    const onResize = (): void => { setFallbackNarrow(window.innerWidth < 820) }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [])
+  }, [useDocumentViewport, useMobile])
+
+  const narrowViewport = hostMobile === true || (hostViewport !== undefined ? hostViewport.width < 820 : fallbackNarrow)
 
   const snapshot = state.snapshot
   const pendingItems = snapshot?.inbox ?? []

@@ -9,19 +9,21 @@ export async function browserSmoke(page, expectedVersion, options = {}) {
   await trigger.waitFor({ state: 'visible', timeout: 30000 })
 
   if (options.freshProfile !== false) {
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const dialog = page.locator('[role="dialog"]').first()
-      if (!(await dialog.isVisible({ timeout: attempt === 0 ? 4000 : 1200 }).catch(() => false))) break
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const dialog = page.locator('[role="dialog"]:not([data-deepcanary-panel])').first()
+      const visible = await dialog.waitFor({ state: 'visible', timeout: attempt === 0 ? 4000 : 1200 }).then(() => true, () => false)
+      if (!visible) break
       const dismissBtn = dialog.getByRole('button', {
-        name: /^(继续|continue|close|关闭|skip|跳过|later|configure later|稍后配置|知道了|got it|ok|确定|done|完成)$/i,
+        name: /^(继续|continue|close|关闭|skip|跳过|later|configure later|稍后配置|知道了|我知道了|got it|ok|确定|done|完成|进入应用|open app)$/i,
       }).first()
-      if (await dismissBtn.isVisible({ timeout: 500 }).catch(() => false)) {
+      const btnVisible = await dismissBtn.waitFor({ state: 'visible', timeout: 800 }).then(() => true, () => false)
+      if (btnVisible) {
         await dismissBtn.click()
       } else {
         await page.keyboard.press('Escape')
       }
       await dialog.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => undefined)
-      await page.waitForTimeout(300)
+      await page.waitForTimeout(250)
     }
   }
 
@@ -53,7 +55,7 @@ export async function browserSmoke(page, expectedVersion, options = {}) {
   // Open full native main panel from drawer action
   await trigger.click()
   await drawer.waitFor({ state: 'visible', timeout: 10000 })
-  await drawer.getByRole('button', { name: /Open Full View|在主面板打开/i }).click()
+  await drawer.getByRole('button', { name: /Open Full View|在主面板打开/i }).first().click()
   const mainPanel = page.locator('[data-deepcanary-workspace="main"]')
   await mainPanel.waitFor({ state: 'visible', timeout: 10000 })
   if (await mainPanel.getByRole('heading', { name: 'DeepCanary', exact: true }).count() !== 1) {

@@ -9,19 +9,28 @@ import { MetadataStore } from '../src/persistence.js'
 describe('public question metadata boundary', () => {
   it('does not access question or answer payloads', () => {
     const sensitive = () => { throw new Error('private content accessed') }
-    const registry = { snapshot: () => ({ asOfSeq: 4, values: { userQuestions: {
-      active: [{ callId: 'q1', state: 'continued', get questions() { return sensitive() } }],
-      settled: [{ callId: 'q2', get answers() { return sensitive() } }],
-    } } }) }
+    const registry = { getProjections: () => ({
+      asOfSeq: 4,
+      meta: { userQuestions: { seq: 4, stateVersion: 1, registered: true, error: false } },
+      values: { userQuestions: {
+        active: [{ callId: 'q1', state: 'continued', get questions() { return sensitive() } }],
+        settled: [{ callId: 'q2', get answers() { return sensitive() } }],
+      } },
+    }) }
     expect(readUserQuestionFacts(registry, {}, 4)).toEqual({ active: [{ callId: 'q1', state: 'continued' }], settledCallIds: ['q2'] })
   })
 
-  it('rejects stale, unavailable and malformed snapshots instead of proving resolution', () => {
+  it('rejects stale, stopped, unavailable and malformed snapshots instead of proving resolution', () => {
     const view = { active: [], settled: [] }
-    expect(readUserQuestionFacts({ snapshot: () => ({ asOfSeq: 2, values: { userQuestions: view } }) }, {}, 3)).toBeUndefined()
-    expect(readUserQuestionFacts({ snapshot: () => { throw new Error('unavailable') } }, {}, 3)).toBeUndefined()
-    expect(readUserQuestionFacts({ snapshot: () => ({ asOfSeq: 3, values: {} }) }, {}, 3)).toBeUndefined()
-    expect(readUserQuestionFacts({ snapshot: () => ({ asOfSeq: 3, values: { userQuestions: { active: [{ callId: 'q', state: 'bad' }], settled: [] } } }) }, {}, 3)).toBeUndefined()
+    const okMeta = (seq: number) => ({ userQuestions: { seq, stateVersion: 1, registered: true, error: false } })
+    expect(readUserQuestionFacts({ getProjections: () => ({ asOfSeq: 2, meta: okMeta(2), values: { userQuestions: view } }) }, {}, 3)).toBeUndefined()
+    expect(readUserQuestionFacts({ getProjections: () => ({ asOfSeq: 3, meta: { userQuestions: { seq: 2, stateVersion: 1, registered: true, error: true } }, values: { userQuestions: view }, error: new Error('stopped') }) }, {}, 3)).toBeUndefined()
+    expect(readUserQuestionFacts({ getProjections: () => ({ asOfSeq: 3, meta: { userQuestions: { seq: 3, stateVersion: 1, registered: true, error: true } }, values: { userQuestions: view } }) }, {}, 3)).toBeUndefined()
+    expect(readUserQuestionFacts({ getProjections: () => ({ asOfSeq: 3, meta: { userQuestions: { seq: 2, stateVersion: 1, registered: true, error: false } }, values: { userQuestions: view } }) }, {}, 3)).toBeUndefined()
+    expect(readUserQuestionFacts({ getProjections: () => ({ asOfSeq: 3, meta: { userQuestions: { seq: 3, stateVersion: 1, registered: false, error: false } }, values: { userQuestions: view } }) }, {}, 3)).toBeUndefined()
+    expect(readUserQuestionFacts({ getProjections: () => { throw new Error('unavailable') } }, {}, 3)).toBeUndefined()
+    expect(readUserQuestionFacts({ getProjections: () => ({ asOfSeq: 3, meta: okMeta(3), values: {} }) }, {}, 3)).toBeUndefined()
+    expect(readUserQuestionFacts({ getProjections: () => ({ asOfSeq: 3, meta: okMeta(3), values: { userQuestions: { active: [{ callId: 'q', state: 'bad' }], settled: [] } } }) }, {}, 3)).toBeUndefined()
   })
 })
 
@@ -38,7 +47,11 @@ describe('timed question lifecycle', () => {
       on: (name: string, listener: (...args: any[]) => void) => { listeners.set(name, listener) },
       sessions: { list: () => [session] },
       get: (name: string) => name !== 'sessionProjections' ? undefined : {
-        snapshot: () => ({ asOfSeq: session.seq - 1, values: projectionAvailable ? { userQuestions: view } : {} }),
+        getProjections: () => ({
+          asOfSeq: session.seq - 1,
+          meta: projectionAvailable ? { userQuestions: { seq: session.seq - 1, stateVersion: 1, registered: true, error: false } } : {},
+          values: projectionAvailable ? { userQuestions: view } : {},
+        }),
       },
     } as never, { stateDir: directory })
     await service.ready

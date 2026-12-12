@@ -2,7 +2,7 @@
 
 ## Scope
 
-Development targets DeepSeek Harness `>=0.2.2-rc.5` on both WebUI and Windows Desktop with Node.js `>=24.9.0`. Forward compatibility with DSH `0.2.3+` is maintained by avoiding `@deepseek-ai/dsh-client-ui-settings-plugins` and keeping `@deepseek-ai/schemastery` at `^3.19.0`. Use `DSH_RUNTIME` for targeted host contracts and `verify:candidate` for aggregate verification against the `0.2.2-rc.5` runtime. Install the same frozen tgz on WebUI and Windows Desktop. Follow the user's explicit publication instructions before pushing tags or publishing to npm.
+Development targets DeepSeek Harness `>=0.3.0-rc.1` on WebUI and Windows Desktop with Node.js `^24.22.3 || >=26.13.1`, React 19, and Cordis 4.2. Existing DSH `0.2.2-rc.5` users remain pinned on `dsh-deepcanary@0.2.0-rc.3`. Use `DSH_RUNTIME` for targeted host contracts and `verify:candidate` for aggregate verification against the `0.3.0-rc.1` runtime. Install the same frozen tgz across verified hosts. Follow the user's explicit publication instructions before pushing tags or publishing to npm.
 
 `dsh-deepcanary` is a standalone DeepSeek Harness external bundle. Keep its DSH package conventions separate from Codex plugin manifests: this repository intentionally does not add `.codex-plugin/plugin.json`.
 

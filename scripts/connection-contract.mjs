@@ -1,6 +1,6 @@
 import { request as httpRequest } from 'node:http'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { loadRuntime } from './runtime-checkout.mjs'
@@ -12,6 +12,8 @@ const { Context } = await runtime.importPackage('@deepseek-ai/cordis')
 const { CredentialProvider } = await runtime.importPackage('@deepseek-ai/dsh-credentials')
 const { default: WebServer } = await runtime.importPackage('@deepseek-ai/dsh-host-webserver')
 const connectionPlugin = await runtime.importPackage('@deepseek-ai/dsh-client-connection')
+const tokenAuthPlugin = await runtime.importPackage('@deepseek-ai/dsh-host-authentication-token')
+
 class TestCredentials extends CredentialProvider {
   records = new Map()
   async modifyRecord(key, mutate) {
@@ -21,6 +23,7 @@ class TestCredentials extends CredentialProvider {
     return value
   }
 }
+
 const ctx = new Context()
 const fibers = []
 const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-auth-contract-'))
@@ -30,26 +33,49 @@ try {
   fibers.push(await ctx.plugin(TestCredentials))
   fibers.push(await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 }))
   fibers.push(await ctx.plugin(connectionPlugin, { maxRequestBodyBytes: 64_000 }))
+  fibers.push(await ctx.plugin(tokenAuthPlugin, { cookieMaxAgeDays: 1, logoutRealm: 'deepcanary-contract' }))
   service = new DeepCanaryService(ctx, { stateDir: directory })
   await service.ready
   const routeFiber = await ctx.plugin(pluginCtx => installWebRoutes(pluginCtx, service))
   fibers.push(routeFiber)
   const base = `http://127.0.0.1:${ctx.webServer.port}`
   const health = `${base}/api/dsh-deepcanary/health`
+  const eventsUrl = `${base}/api/dsh-deepcanary/events`
+
   assert.equal((await fetch(health)).status, 401)
+  assert.equal((await fetch(eventsUrl)).status, 401)
   checks.unauthenticatedRejected = true
-  // Exercise the public index exchange with newly generated test-only credentials.
-  const disposeIndex = ctx.webServer.register({ kind: 'exact', path: '/', handler: (req, res) => {
-    if (ctx.connection.authorizeIndex(req, res)) { res.statusCode = 200; res.end('test index') }
-  } })
-  const exchange = await fetch(ctx.connection.authenticatedUrl(`${base}/`), { redirect: 'manual' })
+
+  // Obtain the launch URL contributed by @deepseek-ai/dsh-host-authentication-token.
+  const entries = []
+  ctx.emit('webserver/entry-url', `${base}/`, entries)
+  const entryUrl = entries[0]?.url
+  assert.ok(typeof entryUrl === 'string' && entryUrl.includes('token='), 'missing authenticated entry URL')
+
+  const exchange = await fetch(entryUrl, { redirect: 'manual' })
   const cookie = exchange.headers.get('set-cookie')?.split(';')[0]
-  assert.ok(cookie)
+  assert.ok(cookie, 'missing exchanged browser cookie')
   const headers = { cookie }
+
   const response = await fetch(health, { headers })
   assert.equal(response.status, 200)
-  assert.equal((await response.json()).plugin.version, JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../package.json', import.meta.url), 'utf8')).version)
+  const expectedVersion = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
+  assert.equal((await response.json()).plugin.version, expectedVersion)
   checks.authenticatedVersion = true
+
+  // Verify authenticated SSE streaming frame delivery and clean abort.
+  const sseAbort = new AbortController()
+  const sseResp = await fetch(eventsUrl, { headers: { ...headers, accept: 'text/event-stream' }, signal: sseAbort.signal })
+  assert.equal(sseResp.status, 200)
+  assert.ok(sseResp.headers.get('content-type')?.includes('text/event-stream'))
+  const sseReader = sseResp.body.getReader()
+  const firstChunk = await sseReader.read()
+  const firstText = new TextDecoder().decode(firstChunk.value)
+  assert.ok(firstText.includes('event: connected'))
+  sseAbort.abort()
+  sseReader.releaseLock()
+  checks.authenticatedSseStream = true
+
   assert.equal((await fetch(health, { headers: { ...headers, origin: 'https://untrusted.example' } })).status, 403)
   const untrustedHost = await new Promise((resolve, reject) => {
     const req = httpRequest(health, { headers: { ...headers, host: 'untrusted.example' } }, res => {
@@ -61,8 +87,10 @@ try {
   })
   assert.equal(untrustedHost, 403)
   checks.originAndHostRejected = true
+
   assert.equal((await fetch(`${base}/dsh-deepcanary/health`, { headers })).status, 404)
   checks.legacyRouteRemoved = true
+
   for (const payload of ['[]', 'null', '{broken', JSON.stringify({ id: 'x'.repeat(32_001) })]) {
     const result = await fetch(`${base}/api/dsh-deepcanary/action`, {
       method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: payload,
@@ -91,9 +119,8 @@ try {
   await routeFiber.dispose()
   assert.equal((await fetch(health, { headers })).status, 404)
   checks.registrationLifetime = true
-  disposeIndex()
   console.log(JSON.stringify({ passed: true, runtimeVersion: runtime.version, runtimeCommit: runtime.commit,
-    provenance: 'controlled-public-connection-with-ephemeral-test-authentication', checks }, null, 2))
+    provenance: 'controlled-public-connection-with-host-authentication-token', checks }, null, 2))
 } finally {
   await service?.dispose()
   for (const fiber of fibers.reverse()) await fiber.dispose()

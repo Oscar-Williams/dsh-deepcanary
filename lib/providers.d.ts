@@ -25,7 +25,14 @@ export interface ToolFailureState {
     toolFailures: number;
     sameToolFailures: number;
     lastFailedToolName?: string | undefined;
+    lastErrorCode?: string | undefined;
+    lastErrorName?: string | undefined;
 }
+/** Extract only structured error identifiers without touching raw error messages or tool payloads. */
+export declare function extractStructuredErrorMeta(data: Record<string, unknown>): {
+    errorCode?: string;
+    errorName?: string;
+};
 /** Read public outcome metadata without touching tool arguments or result blocks. */
 export declare function toolResultFailed(data: Record<string, unknown>): boolean;
 /** Keep the failure identity independent from tools started in parallel or between failures. */
@@ -73,6 +80,9 @@ export declare function signalFromAgentError(payload: {
     };
     turn?: number;
     step?: number;
+    error?: unknown;
+    errorCode?: unknown;
+    errorName?: unknown;
 }): CanarySignal;
 export declare function signalFromSubagentPressure(activeSubagents: number, threshold: number, now?: number): CanarySignal;
 export declare function signalFromHostProbe(ok: boolean, detail: string, now?: number, outageId?: string): CanarySignal | undefined;

@@ -2,25 +2,23 @@
 
 [English](compatibility.md) · [安装说明](../README.zh-CN.md#安装)
 
-DeepCanary **0.2.0-rc.3** 使用同一个发布包同时支持 WebUI 与 Windows 桌面版。
+DeepCanary **0.2.1-rc.1** 面向 DeepSeek Harness `>=0.3.0-rc.1` 的 WebUI 与 Windows 桌面版。
 
-| DSH 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
-| --- | --- | --- | --- |
-| `0.2.2-rc.5` | 已验证 | 官方安装包已验证 | `>=24.9.0` |
-| `>=0.2.3-alpha.3` | 公开接口前向兼容 | 计划在 `0.2.3-rc.1` 桌面版发布后跟进 | `>=24.19.0` |
+| DSH 版本 | DeepCanary 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
+| --- | --- | --- | --- | --- |
+| `0.3.0-rc.1` | `0.2.1-rc.1` | 已验证 | 待 DSH `0.3.0` 桌面版就绪后验收 | `^24.22.3 \|\| >=26.13.1` |
+| `0.2.2-rc.5` | `0.2.0-rc.3` | 已验证 | 官方安装包已验证 | `>=24.9.0` |
 
-插件声明 `engines.dsh = ">=0.2.2-rc.5"` 与 `engines.node = ">=24.9.0"`。从 `0.2.0-rc.1` 起不再保留对 `0.2.1-rc.5` 与 `0.2.2-alpha.3` 等旧版宿主的兼容逻辑。
-
-为确保未来升级平稳，插件已移除在 DSH `0.2.3-alpha.3` 中删除的 `@deepseek-ai/dsh-client-ui-settings-plugins` 依赖，并将 `@deepseek-ai/schemastery` 设为 `^3.19.0`。
+插件声明 `engines.dsh = ">=0.3.0-rc.1"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。停留在 DSH `0.2.2-rc.5` 的用户请继续固定使用 `dsh-deepcanary@0.2.0-rc.3`。
 
 ## 界面集成
 
-DeepCanary 直接接入 DSH 0.2.2 及以上版本的原生前端布局：
+DeepCanary 直接接入 DSH 0.3.0 及以上版本的原生前端布局：
 
 - 通过 `sidebar.panellist` 与 `main` 注册独立主视图，提供双栏任务列表与详情面板。
-- 通过 `sidebar.footer.action` 与 `shell.overlay` 提供轻量快速预览抽屉，无需切换当前会话即可查看待处理提醒。
-- 通过 `sidebar.session.row.leading`、`sidebar.session.row.hover` 与 `contextMenus` 在侧边栏会话列表直接展示状态点、悬停摘要和右键查看入口。
-- 通过 `settings.section` 与 `settings.section.icon` 提供原生设置页，并基于 `ConfigForm` 乐观并发事务保存配置。
+- 通过 `sidebar.footer.action` 与 `shell.overlay` 提供精简跨会话速览抽屉，独立于主视图的搜索和标签状态。
+- 通过 `sidebar.session.row.trailing`（仅 C3/C2，C3 优先）、`sidebar.session.row.hover`、可选的原生 `sessionPanelActivities` 及 `contextMenus` 与宿主原生界面协同。
+- 通过 `settings.section` 与 `settings.section.icon` 提供原生设置页，并通过 `meta().stylesheets` 交付宿主托管的 `@scope` 样式。
 
 界面验证覆盖浅色与深色主题、窄视口自适应、键盘导航及 Microsoft Edge 200% 缩放。
 

@@ -7,7 +7,7 @@ import { candidateInputs, sha256, fileTreeDigest, installedFileManifest } from '
 
 const { values } = parseArgs({ options: { runtime: { type: 'string' } } })
 const root = process.cwd()
-const defaultLocalRuntime = 'F:\\Agent_Related\\Deepseek-Harness_Related\\runtimes\\0.2.2-rc.5'
+const defaultLocalRuntime = 'F:\\Agent_Related\\Deepseek-Harness_Related\\runtimes\\0.3.0-rc.1'
 let runtimePath = values.runtime ?? process.env.DSH_RUNTIME
 if (!runtimePath) {
   await access(defaultLocalRuntime).then(() => { runtimePath = defaultLocalRuntime }).catch(() => undefined)

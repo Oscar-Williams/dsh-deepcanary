@@ -2,7 +2,7 @@
 
 [English](development.md) · [贡献指南](../CONTRIBUTING.zh-CN.md)
 
-开发环境需要 Node.js `>=24.9.0`、npm 以及仓库锁定的 `package-lock.json`，面向 DeepSeek Harness `>=0.2.2-rc.5` 开发和验证。
+开发环境需要 Node.js `^24.22.3 || >=26.13.1`、npm 以及仓库锁定的 `package-lock.json`，面向 DeepSeek Harness `>=0.3.0-rc.1` 开发和验证。
 
 ## 准备源码
 
@@ -28,10 +28,10 @@ npm run build
 
 ## 运行宿主契约测试
 
-将 `DSH_RUNTIME` 指向已安装 `@deepseek-ai/dsh` 0.2.2-rc.5 或更高版本的运行时目录，再运行候选版本综合检查：
+将 `DSH_RUNTIME` 指向已安装 `@deepseek-ai/dsh` 0.3.0-rc.1 或更高版本的运行时目录，再运行候选版本综合检查：
 
 ```sh
-npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.2.2-rc.5
+npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.3.0-rc.1
 ```
 
 在 PowerShell 中单独运行某项宿主契约检查：
@@ -55,7 +55,7 @@ npm run verify:distribution
 提交源码、文档与 `lib/` 后，冻结 `package.json` 对应的发布包：
 
 ```sh
-node scripts/freeze-local-candidate.mjs 0.2.0-rc.3
+node scripts/freeze-local-candidate.mjs 0.2.1-rc.1
 ```
 
 产物与校验文件保存在 `output/releases/<version>/` 下且不纳入 Git 版本控制，发布流程见[发布清单](release-checklist.zh-CN.md)。

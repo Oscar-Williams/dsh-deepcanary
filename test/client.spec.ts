@@ -71,7 +71,7 @@ describe('DeepCanary attention navigation', () => {
 })
 
 describe('DeepCanary DSH client surface', () => {
-  it('declares the DSH 0.2.2+ native client slots and modular TSX architecture', async () => {
+  it('declares the DSH 0.3.0+ native client slots and modular TSX architecture', async () => {
     const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
       exports?: Record<string, unknown>
       dsh?: { client?: { platform?: string; inject?: string[] } }
@@ -86,7 +86,8 @@ describe('DeepCanary DSH client surface', () => {
 
     expect(manifest.exports?.['./client']).toBe('./lib/client.js')
     expect(manifest.dsh?.client?.platform).toBe('web')
-    expect(manifest.engines?.dsh).toBe('>=0.2.2-rc.5')
+    expect(manifest.engines?.dsh).toBe('>=0.3.0-rc.1')
+    expect(manifest.engines?.node).toBe('^24.22.3 || >=26.13.1')
     expect(manifest.dsh?.client?.inject).toEqual([
       '@deepseek-ai/dsh-client-locale',
       '@deepseek-ai/dsh-client-ui-layout',
@@ -102,18 +103,23 @@ describe('DeepCanary DSH client surface', () => {
     expect(indexSource).toContain("ctx.slots.inject('main'")
     expect(indexSource).toContain("ctx.slots.inject('sidebar.footer.action'")
     expect(indexSource).toContain("ctx.slots.inject('shell.overlay'")
-    expect(indexSource).toContain("ctx.slots.inject('sidebar.session.row.leading'")
+    expect(indexSource).toContain("ctx.slots.inject('sidebar.session.row.trailing'")
+    expect(indexSource).not.toContain("ctx.slots.inject('sidebar.session.row.leading'")
     expect(indexSource).toContain("ctx.slots.inject('sidebar.session.row.hover'")
+    expect(indexSource).toContain("ctx.inject?.(['sessionPanelActivities']")
+    expect(indexSource).toContain("ctx.slots.inject('conversation.session.panel.activity.item.actions'")
     expect(indexSource).toContain("ctx.slots.inject('settings.section'")
     expect(indexSource).toContain("ctx.slots.inject('settings.section.icon'")
     expect(indexSource).toContain('locale?.register')
     expect(indexSource).toContain('ctx.configForms.whileServed')
+    expect(indexSource).not.toContain('ensureDeepCanaryStyles')
     expect(indexSource).not.toContain('innerHTML')
 
     expect(indexSource).toContain("export const inject = ['slots', 'locale', 'configForms', 'sessions', 'layout']")
     expect(controllerSource).toContain('text/event-stream')
     expect(controllerSource).toContain('hasCatalogSession')
     expect(controllerSource).toContain('selectPanel?.(null)')
+    expect(controllerSource).toContain('shouldSuppressLocalPopup')
     expect(controllerSource).toContain('claimNotificationBatch')
     expect(controllerSource).toContain('handleNotificationClick')
     expect(controllerSource).toContain('sessions?.list?.subscribe')
@@ -121,7 +127,7 @@ describe('DeepCanary DSH client surface', () => {
     expect(settingsSource).toContain('new SettingsDraft')
     expect(settingsSource).toContain('webhook')
     expect(drawerSource).toContain('data-deepcanary-panel')
-    expect(workspaceSource).toContain('data-deepcanary-close')
+    expect(drawerSource).toContain('data-deepcanary-close')
     expect(workspaceSource).toContain("document.querySelector('[role=\"dialog\"]')")
     expect(enLocale).toContain('Record<LocaleKey, string>')
   })

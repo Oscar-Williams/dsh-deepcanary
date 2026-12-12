@@ -2,6 +2,7 @@ import { API_BASE_PATH, ATTENTION_PROTOCOL_VERSION, DEFAULT_SETTINGS_NAMESPACE }
 import type { PublicInboxItem, PublicSnapshot, WebhookTestResult } from '../../types.js'
 import { notificationGeneration, notificationKey } from '../../core/reminders.js'
 import { detectBrowserCapabilities, type BrowserCapabilities } from '../capabilities.js'
+import { shouldSuppressLocalPopup, type PendingInteractionFact } from '../foreground-dedupe.js'
 import { claimNotificationBatch, type NotificationClaim } from '../notification-dispatch.js'
 import { handleNotificationClick } from '../attention-navigation.js'
 import { hasCatalogSession, openAttentionSession, type SessionNavigationContext } from '../session-navigation.js'
@@ -32,12 +33,25 @@ export interface ClientState {
   sessionMeta: Record<string, SessionCatalogMeta>
 }
 
+export interface UiSessionLike {
+  readonly pendingInteractions?: {
+    getSnapshot?: () => ReadonlyMap<string, PendingInteractionFact>
+  }
+  readonly sessionStatus?: {
+    getSnapshot?: () => ReadonlyMap<string, { readonly pendingInteraction?: PendingInteractionFact | undefined }>
+  }
+}
+
 export interface HostClientContext extends SessionNavigationContext {
-  layout?: { selectPanel?: (id: string | null) => void }
+  layout?: {
+    selectPanel?: (id: string | null) => void
+    panelInfo?: { getSnapshot?: () => { readonly activePanelId?: string | null } }
+  }
   locale?: {
     register?: (ns: string, dicts: Record<string, Record<string, string>>) => () => void
     current?: { getSnapshot?: () => string; subscribe?: (fn: () => void) => () => void }
   }
+  uiSession?: UiSessionLike
   on?: (event: string, listener: () => void) => (() => void) | undefined
 }
 
@@ -81,8 +95,10 @@ export class CanaryController {
   private refreshQueuedForce = false
   private disposed = false
   private readonly cleanups: Array<() => void> = []
+  private uiSessionRef: UiSessionLike | undefined
 
   constructor(private readonly ctx: HostClientContext) {
+    // Do not read optional Cordis 4.2 services directly on `ctx`; they attach via `ctx.inject(...)`.
     const initialLocale = this.detectLocale()
     this.state = {
       snapshot: undefined,
@@ -200,12 +216,30 @@ export class CanaryController {
     this.ctx.layout?.selectPanel?.('deepcanary')
   }
 
+  attachUiSession(uiSession: UiSessionLike | undefined): void {
+    this.uiSessionRef = uiSession
+  }
+
   openSettings(): void {
     this.patchState({ drawerOpen: false })
     if (typeof document !== 'undefined') {
+      const selectDeepCanarySection = (): void => {
+        setTimeout(() => {
+          const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+          if (!dialog) return
+          const buttons = dialog.querySelectorAll<HTMLButtonElement>('button')
+          for (const btn of buttons) {
+            if (btn.textContent?.trim() === 'DeepCanary') {
+              btn.click()
+              return
+            }
+          }
+        }, 60)
+      }
       const trigger = document.querySelector<HTMLElement>('[data-settings-trigger], [aria-label="Settings"], [aria-label="设置"]')
       if (trigger) {
         trigger.click()
+        selectDeepCanarySection()
         return
       }
       const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform ?? '')
@@ -219,6 +253,7 @@ export class CanaryController {
         bubbles: true,
         cancelable: true,
       }))
+      selectDeepCanarySection()
     }
   }
 
@@ -505,7 +540,16 @@ export class CanaryController {
       }
     }
 
-    for await (const item of claimNotificationBatch(snapshot.inbox, this.attemptedNotifications, claim)) {
+    const fg = {
+      visibilityState: typeof document !== 'undefined' ? document.visibilityState : 'hidden',
+      hasFocus: typeof document !== 'undefined' && typeof document.hasFocus === 'function' ? document.hasFocus() : false,
+      activePanelId: this.readActivePanelId(),
+      isMainViewSession: (sessionId: string) => this.isMainViewSession(sessionId),
+      getPendingInteraction: (sessionId: string) => this.readPendingInteraction(sessionId),
+    }
+    const eligibleItems = snapshot.inbox.filter(item => !shouldSuppressLocalPopup(item, fg))
+
+    for await (const item of claimNotificationBatch(eligibleItems, this.attemptedNotifications, claim)) {
       const key = notificationKey(item)
       this.attemptedNotifications.add(key)
       const attemptId = await sha256Hex16(`${this.clientInstance}:${key}:${Date.now()}`)
@@ -571,6 +615,36 @@ export class CanaryController {
       } catch {
         reportStage('error')
       }
+    }
+  }
+
+  private readActivePanelId(): string | null | undefined {
+    try {
+      const panelInfo = this.ctx.layout?.panelInfo?.getSnapshot?.()
+      if (panelInfo === undefined) return undefined
+      return panelInfo.activePanelId ?? null
+    } catch {
+      return undefined
+    }
+  }
+
+  private isMainViewSession(sessionId: string): boolean {
+    try {
+      const retain = this.ctx.sessions?.retainInfo?.(sessionId)?.getSnapshot?.()
+      return (retain?.retainedBy?.mainView ?? 0) > 0
+    } catch {
+      return false
+    }
+  }
+
+  private readPendingInteraction(sessionId: string): PendingInteractionFact | undefined {
+    try {
+      const uiSession = this.uiSessionRef ?? (typeof this.ctx.get === 'function' ? (this.ctx.get('uiSession') as UiSessionLike | undefined) : this.ctx.uiSession)
+      const fromStatus = uiSession?.sessionStatus?.getSnapshot?.()?.get(sessionId)?.pendingInteraction
+      if (fromStatus !== undefined) return fromStatus
+      return uiSession?.pendingInteractions?.getSnapshot?.()?.get(sessionId)
+    } catch {
+      return undefined
     }
   }
 

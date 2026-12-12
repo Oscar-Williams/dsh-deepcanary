@@ -161,9 +161,15 @@ export class ContextDshAdapter implements DshAdapter {
     this.started = true
     const on = this.ctx.on
     if (typeof on === 'function') {
-      on.call(this.ctx, 'session/created', (session: unknown) => this.publish({ type: 'session/created', session }))
-      on.call(this.ctx, 'session/event', (session: unknown, event: unknown) => this.publish({ type: 'session/event', session, event }))
-      on.call(this.ctx, 'session/disposed', (session: unknown) => this.publish({ type: 'session/disposed', session }))
+      on.call(this.ctx, 'session/created', (session: unknown) => {
+        try { this.publish({ type: 'session/created', session }) } catch { /* isolate listener failure for Cordis 4.2 */ }
+      })
+      on.call(this.ctx, 'session/event', (session: unknown, event: unknown) => {
+        try { this.publish({ type: 'session/event', session, event }) } catch { /* isolate listener failure for Cordis 4.2 */ }
+      })
+      on.call(this.ctx, 'session/disposed', (session: unknown) => {
+        try { this.publish({ type: 'session/disposed', session }) } catch { /* isolate listener failure for Cordis 4.2 */ }
+      })
     }
     this.startPromise = this.reconcile().then(() => undefined)
     try {
@@ -214,7 +220,9 @@ export class ContextDshAdapter implements DshAdapter {
     const snapshot = applyEventIncremental(this.folds, this.snapshots, event)
     if (snapshot !== undefined && event.type !== 'session/disposed') this.attachQuestionFacts(event.session, snapshot)
     const delivered: DeepCanaryEvent = snapshot === undefined ? event : { ...event, snapshot }
-    for (const listener of this.listeners) listener(delivered)
+    for (const listener of [...this.listeners]) {
+      try { listener(delivered) } catch { /* isolate listener errors */ }
+    }
   }
 
   private attachQuestionFacts(session: unknown, snapshot: SessionSnapshot): void {
@@ -327,7 +335,9 @@ export class ContextDshAdapter implements DshAdapter {
   }
 
   private emit(event: DeepCanaryEvent): void {
-    for (const listener of this.listeners) listener(event)
+    for (const listener of [...this.listeners]) {
+      try { listener(event) } catch { /* isolate listener errors */ }
+    }
   }
 
   private drainBuffered(baseline: ReadonlyMap<string, number | undefined>): number {
@@ -425,6 +435,8 @@ function foldOneEvent(state: SessionFoldState, event: SessionEventRecord): void 
     state.failures.toolFailures = 0
     state.failures.sameToolFailures = 0
     delete state.failures.lastFailedToolName
+    delete state.failures.lastErrorCode
+    delete state.failures.lastErrorName
     state.contextCompactions = 0
     delete state.lastToolName
     state.activeToolCount = 0

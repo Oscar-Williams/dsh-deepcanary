@@ -6,7 +6,7 @@ import semver from 'semver'
 
 const pluginRoot = fileURLToPath(new URL('..', import.meta.url))
 const pluginManifest = JSON.parse(await readFile(path.join(pluginRoot, 'package.json'), 'utf8'))
-export const supportedHostRange = pluginManifest.engines?.dsh ?? '>=0.2.2-rc.5'
+export const supportedHostRange = pluginManifest.engines?.dsh ?? '>=0.3.0-rc.1'
 
 function assertSupported(version) {
   if (!semver.satisfies(version, supportedHostRange, { includePrerelease: true })) {

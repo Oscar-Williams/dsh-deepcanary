@@ -8,6 +8,15 @@ export const zh = {
   'nav.closeDrawer': '关闭速览',
   'nav.openSettings': '提醒设置',
 
+  'peek.title': '跨会话待办速览',
+  'peek.summary': '共 {total} 项待处理（C3 {c3} · C2 {c2}）',
+  'peek.openAll': '查看全部收件箱',
+  'peek.emptyTitle': '当前没有紧急待办',
+  'peek.emptyBody': '其他会话出现审批、提问或连续失败时会按等待时长排在最前。',
+  'panel.mutedPrefix': '已静默',
+  'row.indicatorC3': 'DeepCanary C3 阻塞：{reason}',
+  'row.indicatorC2': 'DeepCanary C2 异常：{reason}',
+
   'tabs.pending': '待处理',
   'tabs.scheduled': '稍后',
   'tabs.activity': '动态',
