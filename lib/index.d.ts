@@ -24,6 +24,6 @@ export type { HostProbeObservation, HostProbeState, HostProbeTransition } from '
 export { CanaryEventBus, createEventStreamResponse } from './host/event-bus.js';
 export { WebhookDispatcher, formatWebhookBody, signDingTalkPayload, signFeishuPayload, signWebhookPayload, } from './host/webhook.js';
 export { buildExternalCanarySignal, createExtensionApi } from './extension-api.js';
-export type { DeepCanaryExtensionApi, ExternalSignalInput } from './extension-api.js';
+export type { DeepCanaryExtensionApi, ExternalReportReceipt, ExternalSignalInput, ExternalToolCategory } from './extension-api.js';
 export { DeepCanaryService } from './service.js';
 export declare function apply(ctx: Context, config?: DeepCanaryConfigInput | DeepCanaryRuntimeConfig): Promise<void>;

@@ -95,9 +95,15 @@ export interface InboxItem extends AttentionVerdict {
     parentSessionId?: string;
     workspaceId?: string;
     workspaceLabel?: string;
+    /** Stable sanitized workspace key used for policy lookup independent of display alias. */
+    workspaceKey?: string;
+    /** Source package identifier when originated from ctx.deepcanary external API. */
+    externalSource?: string;
     sessionRef?: string;
     workspaceRef?: string;
     milestone?: boolean;
+    /** First blocking timestamp for active items; never reset by reminder reschedules. */
+    firstOccurredAt?: string;
     occurredAt: string;
     status: InboxStatus;
     snoozedUntil?: string;
@@ -116,7 +122,6 @@ export interface InboxItem extends AttentionVerdict {
     feedback?: {
         useful: boolean;
         value?: FeedbackValue;
-        note?: string;
         at: string;
     };
     bundleKey?: string;
@@ -153,7 +158,8 @@ export interface WebhookConfig {
 }
 export interface PublicWebhookSettings {
     enabled: boolean;
-    url: string;
+    configured: boolean;
+    maskedTarget?: string;
     format: WebhookFormat;
     hasSecret: boolean;
     escalationDelayMinutes: number;
@@ -299,6 +305,7 @@ export interface PublicInboxItem {
     parentSessionId?: string;
     workspaceLabel?: string;
     milestone?: boolean;
+    firstOccurredAt?: string;
     occurredAt: string;
     level: AttentionLevel;
     action: AttentionAction;

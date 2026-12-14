@@ -5,14 +5,20 @@ import path from 'node:path'
 import { loadRuntime } from './runtime-checkout.mjs'
 import { candidateInputs, sha256, fileTreeDigest, installedFileManifest } from './candidate-inputs.mjs'
 
-const { values } = parseArgs({ options: { runtime: { type: 'string' } } })
+const { values } = parseArgs({ options: { runtime: { type: 'string' }, 'no-cache': { type: 'boolean', default: false } } })
 const root = process.cwd()
-const defaultLocalRuntime = 'F:\\Agent_Related\\Deepseek-Harness_Related\\runtimes\\0.3.0-rc.1'
+const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+const expectedRuntimeVersion = manifest.devDependencies?.['@deepseek-ai/dsh-session']
+const defaultLocalRuntime = 'F:\\Agent_Related\\Deepseek-Harness_Related\\runtimes\\0.3.0-rc.2'
 let runtimePath = values.runtime ?? process.env.DSH_RUNTIME
 if (!runtimePath) {
   await access(defaultLocalRuntime).then(() => { runtimePath = defaultLocalRuntime }).catch(() => undefined)
 }
 const runtime = await loadRuntime(runtimePath)
+if (expectedRuntimeVersion && runtime.version !== expectedRuntimeVersion) {
+  throw new Error(`Runtime version mismatch: expected ${expectedRuntimeVersion}, got ${runtime.version} (${runtime.root})`)
+}
+const disableCache = values['no-cache'] === true || process.env.DEEPCANARY_NO_CACHE === '1'
 const inputHash = await candidateInputs(root)
 const directory = path.join(root, 'output/verification')
 await mkdir(directory, { recursive: true })
@@ -27,15 +33,28 @@ const report = {
   runtimes: [{ root: runtime.root, version: runtime.version }],
 }
 const run = promisify(execFile)
-const sourceInputs = ['package.json', 'package-lock.json', 'tsconfig.json', 'src', 'scripts/build.mjs', 'scripts/build-client.mjs', 'scripts/runtime-checkout.mjs']
+const sourceInputs = [
+  'package.json',
+  'package-lock.json',
+  'tsconfig.json',
+  'cordis.patch.yml',
+  'src',
+  'scripts/build.mjs',
+  'scripts/build-client.mjs',
+  'scripts/runtime-checkout.mjs',
+  'scripts/candidate-inputs.mjs',
+  'scripts/distribution-audit.mjs',
+  'scripts/release-artifact.mjs',
+  'scripts/prepare-pack.mjs',
+]
 const save = () => writeFile(reportFile, JSON.stringify(report, null, 2) + '\n')
 
 async function check(name, args, targetRuntime) {
-  const gateInputs = name === 'tests' || name === 'types:tests' || name === 'docs'
+  const gateInputs = name === 'tests' || name === 'types:tests' || name === 'docs' || name === 'distribution'
     ? inputHash
     : await candidateInputs(root, [...sourceInputs, ...args.filter(value => value.startsWith('scripts/'))])
   const key = sha256(JSON.stringify({ inputHash: gateInputs, node: process.versions.node, args, runtime: targetRuntime && { root: targetRuntime.root, version: targetRuntime.version } }))
-  if (name !== 'build' && prior.checks?.[name]?.key === key && prior.checks[name].status === 'passed') {
+  if (!disableCache && name !== 'build' && prior.checks?.[name]?.key === key && prior.checks[name].status === 'passed') {
     report.checks[name] = { ...prior.checks[name], reused: true }
     console.log(`Reuse ${name}`)
     await save()

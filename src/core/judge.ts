@@ -110,6 +110,49 @@ function suggestionKeyFor(reason: ReasonCode): string {
   return `item.suggestion.${reason}`
 }
 
+const SAFE_TOOL_TOKEN = /^[A-Za-z][A-Za-z0-9_.:/-]{0,63}$/
+
+const CLOSED_REASON_WHY: Readonly<Record<ReasonCode, string>> = {
+  HUMAN_APPROVAL_REQUIRED: 'DSH reported an active approval request waiting for a decision.',
+  HUMAN_QUESTION_PENDING: 'DSH reported an open user question waiting for an answer.',
+  HOST_UNREACHABLE: 'The local DSH host probe failed to confirm availability.',
+  HOST_SUSPECTED_STALL: 'No meaningful DSH session progress arrived within the configured liveness window.',
+  TOOL_FAILURE_LOOP: 'The same tool produced repeated structured failures.',
+  TOOL_SPIN_LOOP: 'A repetitive tool-name cycle occurred without a turn or human boundary.',
+  COMPACTION_CHURN: 'Context compacted repeatedly within the rolling window without turn completion.',
+  NO_MEANINGFUL_PROGRESS: 'The session reported no meaningful progress during an active run.',
+  SUBAGENT_PRESSURE: 'Active subagent pressure crossed the configured threshold.',
+  CONTEXT_PRESSURE: 'DSH reported elevated context pressure.',
+  COMPACTION_OCCURRED: 'DSH reported a context compaction event; recorded for status visibility.',
+  TASK_COMPLETED: 'The session reported a normal turn completion.',
+  TASK_FAILED: 'DSH reported a terminal task failure.',
+  TASK_ABORTED: 'DSH reported that the turn stopped before completion.',
+  COMPLETION_SUSPICIOUS: 'DSH reported completion while a structured check remained unresolved.',
+  HOST_STALL_RECOVERED: 'A new DSH session event or host response arrived after an interruption.',
+}
+
+function closedWhyFor(signal: CanarySignal, userCancelled: boolean): string {
+  if (userCancelled) return 'DSH reported that the user cancelled this turn.'
+  if (signal.data.backgroundJob === true) {
+    return signal.kind === 'TASK_FAILED'
+      ? 'DSH reported that a background job failed.'
+      : 'DSH reported that a background job completed.'
+  }
+  if (signal.kind === 'HUMAN_QUESTION_PENDING' && signal.data.questionState === 'continued') {
+    return 'DSH reported a non-blocking user question that remained open while the turn continued.'
+  }
+  if (signal.kind === 'SUBAGENT_PRESSURE') {
+    return `Active subagent pressure crossed the configured ${typeof signal.data.threshold === 'number' ? signal.data.threshold : 'standard'} threshold.`
+  }
+  if (signal.kind === 'HOST_SUSPECTED_STALL' && signal.data.postBackgroundHang === true) {
+    return 'Background jobs finished, but the running session produced no follow-up progress within the liveness window.'
+  }
+  if (signal.source === 'external') {
+    return `An external plugin reported ${signal.kind} with derived authority.`
+  }
+  return CLOSED_REASON_WHY[signal.kind] ?? 'A DeepCanary provider observed an attention-worthy runtime fact.'
+}
+
 function messageParamsFor(signal: CanarySignal): MessageParams | undefined {
   const params: MessageParams = {}
   for (const key of ['threshold', 'failureCount', 'activeSubagents', 'idleMs', 'contextCompactions', 'backgroundJobs', 'cycleLength', 'runMinutes'] as const) {
@@ -122,8 +165,8 @@ function messageParamsFor(signal: CanarySignal): MessageParams | undefined {
   }
   const toolName = signal.data.toolName
   if (typeof toolName === 'string') {
-    const safeToolName = toolName.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
-    if (safeToolName) params.toolName = safeToolName
+    const trimmed = toolName.trim()
+    if (SAFE_TOOL_TOKEN.test(trimmed)) params.toolName = trimmed
   }
   return Object.keys(params).length > 0 ? params : undefined
 }
@@ -147,14 +190,7 @@ export function judgeSignal(signal: CanarySignal): AttentionVerdict {
   const userCancelled = classification.matchedRules.includes('task.user-cancelled-c1')
   const suggestedAction = userCancelled ? undefined : suggestionFor(signal.kind)
   const messageParams = messageParamsFor(signal)
-  const why = signal.data.backgroundJob === true ? signal.evidence[0]?.summary ?? 'DSH reported a background task outcome.'
-    : signal.kind === 'TASK_COMPLETED'
-    ? 'The session reported a normal turn completion.'
-    : signal.kind === 'COMPACTION_OCCURRED'
-      ? 'DSH reported a context compaction event; this is recorded for status visibility.'
-      : signal.kind === 'SUBAGENT_PRESSURE'
-        ? `Active subagent pressure crossed the configured ${signal.data.threshold ?? 'standard'} threshold.`
-        : signal.evidence[0]?.summary ?? 'A DeepCanary provider observed an attention-worthy runtime fact.'
+  const why = closedWhyFor(signal, userCancelled)
   const action = actionFor(level)
   const decisionTrace: PolicyDecisionTrace = {
     schemaVersion: 1,

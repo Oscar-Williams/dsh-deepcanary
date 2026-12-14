@@ -87,7 +87,7 @@ describe('DeepCanary DSH client surface', () => {
 
     expect(manifest.exports?.['./client']).toBe('./lib/client.js')
     expect(manifest.dsh?.client?.platform).toBe('web')
-    expect(manifest.engines?.dsh).toBe('>=0.3.0-rc.1')
+    expect(manifest.engines?.dsh).toBe('>=0.3.0-rc.2')
     expect(manifest.engines?.node).toBe('^24.22.3 || >=26.13.1')
     expect(manifest.dsh?.client?.inject).toEqual([
       '@deepseek-ai/dsh-client-locale',

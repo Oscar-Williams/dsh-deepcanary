@@ -93,7 +93,21 @@ describe('runtime providers', () => {
       seq: 13,
       time: 3_400,
       data: { name: 'ask_user_question' },
-    }, facts)[0]).toMatchObject({ kind: 'HUMAN_QUESTION_PENDING', severityHint: 3 })
+    }, facts)[0]).toMatchObject({ kind: 'HUMAN_QUESTION_PENDING', severityHint: 2, evidence: [{ authority: 'heuristic' }] })
+    // approval/asked with toolName=ask_user_question remains an authoritative approval, never misclassified as question.
+    expect(signalsFromSessionEvent(session, {
+      type: 'approval/asked',
+      seq: 14,
+      time: 3_500,
+      data: { id: 'appr-1', toolName: 'ask_user_question' },
+    }, facts)[0]).toMatchObject({ kind: 'HUMAN_APPROVAL_REQUIRED', severityHint: 3, evidence: [{ authority: 'runtime' }] })
+    // Generic humanNeeded: true on an unrelated event must NEVER manufacture C3.
+    expect(signalsFromSessionEvent(session, {
+      type: 'custom/unrelated',
+      seq: 15,
+      time: 3_600,
+      data: { humanNeeded: true, requiresApproval: true },
+    }, facts)).toEqual([])
   })
 
   it('reads the Session v2 public tool identity without inspecting result content', () => {
@@ -107,10 +121,14 @@ describe('runtime providers', () => {
     expect(toolCallIdOf({ message: { toolCallId: 'legacy-call' } })).toBe('legacy-call')
   })
 
-  it('raises repeated compaction to context pressure and keeps recovery unbundled', () => {
-    const event = { type: 'context/compaction', time: 4_000, data: { kind: 'compaction' } }
-    expect(signalsFromSessionEvent(session, event, { ...facts, contextCompactions: 1 })[0]).toMatchObject({ kind: 'COMPACTION_OCCURRED' })
-    expect(signalsFromSessionEvent(session, event, { ...facts, contextCompactions: 2 })[0]).toMatchObject({ kind: 'CONTEXT_PRESSURE' })
+  it('emits COMPACTION_OCCURRED only on successful compaction/end without elevating to CONTEXT_PRESSURE', () => {
+    const startEvent = { type: 'compaction/start', time: 4_000, data: { compactionId: 'c1', turn: 1 } }
+    const summaryEvent = { type: 'compaction/summary', time: 4_001, data: { compactionId: 'c1' } }
+    const endEvent = { type: 'compaction/end', time: 4_002, data: { compactionId: 'c1', turn: 1 } }
+    expect(signalsFromSessionEvent(session, startEvent, { ...facts, contextCompactions: 1 })).toEqual([])
+    expect(signalsFromSessionEvent(session, summaryEvent, { ...facts, contextCompactions: 1 })).toEqual([])
+    expect(signalsFromSessionEvent(session, endEvent, { ...facts, contextCompactions: 1, confirmedAutoCompaction: true })[0]).toMatchObject({ kind: 'COMPACTION_OCCURRED', severityHint: 1 })
+    expect(signalsFromSessionEvent(session, endEvent, { ...facts, contextCompactions: 2, confirmedAutoCompaction: true })[0]).toMatchObject({ kind: 'COMPACTION_OCCURRED', severityHint: 1 })
     expect(signalFromStallRecovery(session).bundleKey).toBe('session-1:stall')
   })
 

@@ -4,8 +4,18 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
 import { tarEntries } from './release-artifact.mjs'
 import { sha256, fileTreeDigest } from './candidate-inputs.mjs'
+
+const ALLOWED_ASSETS = new Set([
+  'assets/deepcanary-drawer-dark-en.png',
+  'assets/deepcanary-drawer-dark-zh.png',
+  'assets/deepcanary-panel-en.png',
+  'assets/deepcanary-panel-zh.png',
+  'assets/deepcanary-settings-en.png',
+  'assets/deepcanary-settings-zh.png',
+])
 
 const patterns = [
   ['private-key', /-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----/],
@@ -58,6 +68,15 @@ export function auditPackage(bytes, expected, scanner) {
   const files = []
   for (const [name, content] of entries) {
     if (name.endsWith('.map')) throw new Error(`Sourcemap must not enter published package: ${name}`)
+    if (name.startsWith('lib/') && !name.endsWith('.js') && !name.endsWith('.d.ts')) {
+      throw new Error(`Unexpected non-JS/DTS file under lib/: ${name}`)
+    }
+    if (name.startsWith('assets/') && !ALLOWED_ASSETS.has(name)) {
+      throw new Error(`Unexpected asset file outside explicit manifest: ${name}`)
+    }
+    if (name.startsWith('docs/') && !name.endsWith('.md')) {
+      throw new Error(`Unexpected non-Markdown file under docs/: ${name}`)
+    }
     if (!allowedEntries.some(allowed => name === allowed || name.startsWith(allowed + '/'))) {
       throw new Error(`Candidate file outside whitelist: ${name}`)
     }
@@ -70,6 +89,14 @@ export function auditPackage(bytes, expected, scanner) {
   const client = entries.get('lib/client.js').toString('utf8')
   if (!client.includes('window.__ModuleLoader__.load') || !client.includes('factory:') || !client.includes('meta:') || !client.includes('stylesheets')) {
     throw new Error('Candidate client is not a DSH 0.3.0 module factory with stylesheets metadata')
+  }
+  // Verify lib/client.js can execute twice in the same classic-script JS context without duplicate-declaration errors.
+  const loaded = []
+  const ctx = vm.createContext({ window: { __ModuleLoader__: { load(entry) { loaded.push(entry?.id) } } } })
+  vm.runInContext(client, ctx)
+  vm.runInContext(client, ctx)
+  if (loaded.length !== 2 || loaded[0] !== expected.name || loaded[1] !== expected.name) {
+    throw new Error('Candidate lib/client.js failed duplicate classic-script execution check')
   }
   const protocol = entries.get('lib/protocol.js').toString('utf8')
   if (!protocol.includes(`PLUGIN_VERSION = '${pkg.version}'`)) {

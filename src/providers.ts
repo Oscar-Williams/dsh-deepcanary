@@ -16,6 +16,8 @@ export interface SessionFacts {
   waitingForHuman?: boolean
   turnState?: TurnState
   contextCompactions?: number
+  /** True when the current event settled a newly confirmed automatic compaction. */
+  confirmedAutoCompaction?: boolean
   lastToolName?: string
   sameToolFailures?: number
   lastFailedToolName?: string
@@ -102,7 +104,6 @@ export interface SessionEventLike {
 }
 
 const approvalPattern = /approval|approve|ask[-_ ]?user|permission|confirm|clarif|question/i
-const explicitQuestionTool = /^ask[_-]user[_-]question$/i
 const longRunningToolPattern = /^(?:bash|shell|terminal|pwsh|powershell|python|node|npm|pnpm|yarn|cargo|make|gradle|mvn|git|web[_-]?(?:fetch|search)|browser|http|run[_-]?code|cua[_-]|document[_-])/i
 
 /** Classify only the public tool name; arguments and result content are never inspected. */
@@ -152,9 +153,6 @@ export function isMeaningfulSessionEvent(eventType: string, data: Record<string,
     || eventType === 'agent/error'
     || eventType === 'subagent/start'
     || eventType === 'subagent/end'
-    || eventType === 'auto-resume/started'
-    || eventType === 'auto-resume/resumed'
-    || eventType === 'timeline/phase'
 }
 
 function shortHash(value: string): string {
@@ -268,7 +266,7 @@ export function signalsFromSessionEvent(session: SessionLike, event: SessionEven
         userCancelled ? 'DSH reported that the user stopped this turn.' : `DSH reported a ${reason} turn.`),
       { ...visibilityData, ...(userCancelled ? { userCancelled: true } : {}) }, userCancelled ? 1 : 2, `${session.id}:human-needed`))
     } else if (reason === 'blocked') {
-      result.push(signal('session', 'HUMAN_QUESTION_PENDING', session, event, facts, evidence('session-event', 'runtime', ref, 'DSH reported a blocked turn that may require human input.'), visibilityData, 2, `${session.id}:human-needed`))
+      result.push(signal('session', 'HUMAN_QUESTION_PENDING', session, event, facts, evidence('session-event', 'derived', ref, 'DSH reported a blocked turn that may require human input.'), visibilityData, 2, `${session.id}:human-needed`))
     } else if (reason === 'error' || reason === 'max-tokens') {
       const parentId = session.header?.origin === 'subagent' ? session.header.parentSession : undefined
       const bundle = parentId !== undefined ? `${parentId}:subagent-issues` : `${session.id}:failure`
@@ -279,27 +277,37 @@ export function signalsFromSessionEvent(session: SessionLike, event: SessionEven
     }
   }
 
-  // `approval/asked` is emitted by DSH immediately before its scoped
-  // answerer waterfall waits for a decision. `approval/decided` is the
-  // terminal audit event and must stay silent. The exact `ask_user_question`
-  // tool is likewise a runtime-backed wait for an answer; approval-like tool
-  // names remain a useful C2 heuristic until DSH supplies an authoritative
-  // approval boundary for them.
-  const authoritativeHumanWait = eventType === 'approval/asked'
-    || data.humanNeeded === true
-    || data.requiresApproval === true
-    || (eventType === 'tool/call' && explicitQuestionTool.test(toolName))
-    || eventType === 'user-questions/request'
-  const heuristicHumanWait = eventType === 'tool/call' && approvalPattern.test(toolName)
-  if (authoritativeHumanWait || heuristicHumanWait) {
+  // Dispatch strictly by authoritative DSH event domain:
+  // - `approval/asked` is ALWAYS an authoritative approval wait (even if toolName is ask_user_question).
+  // - `approval/decided` is terminal and stays silent.
+  // - Authoritative user questions are reconciled exclusively from the `userQuestions` projection.
+  // - Bare `tool/call` names and generic flags (`humanNeeded`, `requiresApproval`) NEVER produce runtime C3.
+  if (eventType === 'approval/asked') {
+    result.push(signal(
+      'tool',
+      'HUMAN_APPROVAL_REQUIRED',
+      session,
+      event,
+      facts,
+      evidence('session-event', 'runtime', ref, 'DSH reported an active approval request waiting for a decision.'),
+      { ...visibilityData, toolName },
+      3,
+      `${session.id}:human-needed`,
+    ))
+  } else if (eventType === 'tool/call' && approvalPattern.test(toolName)) {
     const question = /ask[-_ ]?user|question|clarif|human[-_ ]?input/i.test(humanMarker)
     const reasonCode = question ? 'HUMAN_QUESTION_PENDING' : 'HUMAN_APPROVAL_REQUIRED'
-    const evidenceType = eventType === 'approval/asked' ? 'session-event' : 'tool-history'
-    const evidenceAuthority = authoritativeHumanWait ? 'runtime' : 'heuristic'
-    const evidenceSummary = authoritativeHumanWait
-      ? 'DSH reported an active human interaction boundary and the session may be waiting for a decision.'
-      : 'A tool boundary suggests that human input may be required.'
-    result.push(signal('tool', reasonCode, session, event, facts, evidence(evidenceType, evidenceAuthority, ref, evidenceSummary), { ...visibilityData, toolName }, authoritativeHumanWait ? 3 : 2, `${session.id}:human-needed`))
+    result.push(signal(
+      'tool',
+      reasonCode,
+      session,
+      event,
+      facts,
+      evidence('tool-history', 'heuristic', ref, 'A tool boundary suggests that human input may be required.'),
+      { ...visibilityData, toolName },
+      2,
+      `${session.id}:human-needed`,
+    ))
   }
 
   const failureCount = facts.sameToolFailures ?? facts.toolFailures
@@ -317,18 +325,8 @@ export function signalsFromSessionEvent(session: SessionLike, event: SessionEven
     }, 2, bundle))
   }
 
-  if (eventType === 'team/task-failed' || eventType === 'team/task-blocked') {
-    const blocked = eventType === 'team/task-blocked'
-    result.push(signal('subagent', blocked ? 'NO_MEANINGFUL_PROGRESS' : 'TASK_FAILED', session, event, facts, evidence('session-event', 'runtime', ref, blocked
-      ? 'DSH agent team reported a blocked shared task.'
-      : 'DSH agent team reported a failed shared task.'), visibilityData, 2, `${session.id}:team`))
-  }
-
-  const contextMarker = `${eventType} ${typeof data.kind === 'string' ? data.kind : ''}`
-  if (/compaction|context[-_/]?(pressure|overflow)|token[-_/]?limit/i.test(contextMarker)) {
-    const pressure = /pressure|overflow|token[-_/]?limit/i.test(contextMarker)
-      || ((facts.contextCompactions ?? 0) >= 2 && /compaction/i.test(contextMarker))
-    result.push(signal('session', pressure ? 'CONTEXT_PRESSURE' : 'COMPACTION_OCCURRED', session, event, facts, evidence('session-event', 'runtime', ref, 'DSH reported a context lifecycle event.'), visibilityData, pressure ? 2 : 1, `${session.id}:context`))
+  if (eventType === 'compaction/end' && (data.error === undefined || data.error === null) && facts.confirmedAutoCompaction !== false) {
+    result.push(signal('session', 'COMPACTION_OCCURRED', session, event, facts, evidence('session-event', 'runtime', ref, 'DSH reported a completed context compaction event.'), visibilityData, 1, `${session.id}:context`))
   }
 
   if (data.healthy !== true && (data.progress === false || data.meaningfulProgress === false || /no[-_/]?progress|stuck|idle/i.test(eventType))) {

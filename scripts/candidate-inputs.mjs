@@ -4,7 +4,32 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
-export async function candidateInputs(root, paths = ['package.json', 'package-lock.json', 'tsconfig*.json', 'vitest.config.*', 'src', 'scripts', 'test', 'benchmark']) {
+export async function candidateInputs(
+  root,
+  paths = [
+    'package.json',
+    'package-lock.json',
+    'tsconfig*.json',
+    'vitest.config.*',
+    'cordis.patch.yml',
+    'README.md',
+    'README.zh-CN.md',
+    'CHANGELOG.md',
+    'CHANGELOG.zh-CN.md',
+    'CONTRIBUTING.md',
+    'CONTRIBUTING.zh-CN.md',
+    'SECURITY.md',
+    'SECURITY.zh-CN.md',
+    'LICENSE',
+    'docs',
+    'assets',
+    '.github/workflows',
+    'src',
+    'scripts',
+    'test',
+    'benchmark',
+  ],
+) {
   const files = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...paths],
     { cwd: root, encoding: 'utf8', windowsHide: true }).split('\0').filter(file => file && !file.startsWith('lib/')))].sort()
   const digest = createHash('sha256')

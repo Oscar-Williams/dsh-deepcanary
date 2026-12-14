@@ -8,29 +8,34 @@ const TITLE_PREFIX_PATTERN = /^\(\d+\+?\)\s+/
 
 export class TabTitleBadge {
   private lastManagedTitle: string | undefined
+  private lastManagedPrefix: string | undefined
 
-  /** Strip any existing DeepCanary count prefix before computing the next title. */
+  /** Strip a DeepCanary count prefix only when stripping a managed title. */
   static stripPrefix(title: string): string {
     return title.replace(TITLE_PREFIX_PATTERN, '')
   }
 
   update(urgentCount: number, enabled: boolean, doc: { title: string } | undefined = typeof document !== 'undefined' ? document : undefined): void {
     if (!doc || typeof doc.title !== 'string') return
-    const baseTitle = TabTitleBadge.stripPrefix(doc.title)
+    const ownsCurrentPrefix = this.lastManagedPrefix !== undefined && doc.title.startsWith(this.lastManagedPrefix)
+    const baseTitle = ownsCurrentPrefix ? doc.title.slice(this.lastManagedPrefix!.length) : doc.title
     if (!enabled || urgentCount <= 0) {
       if (this.lastManagedTitle !== undefined && doc.title === this.lastManagedTitle) {
         doc.title = baseTitle
-      } else if (TITLE_PREFIX_PATTERN.test(doc.title)) {
+      } else if (ownsCurrentPrefix) {
         doc.title = baseTitle
       }
       this.lastManagedTitle = undefined
+      this.lastManagedPrefix = undefined
       return
     }
     const countLabel = urgentCount > 99 ? '99+' : String(urgentCount)
-    const nextTitle = `(${countLabel}) ${baseTitle}`
+    const nextPrefix = `(${countLabel}) `
+    const nextTitle = `${nextPrefix}${baseTitle}`
     if (doc.title !== nextTitle) {
       doc.title = nextTitle
     }
+    this.lastManagedPrefix = nextPrefix
     this.lastManagedTitle = nextTitle
   }
 

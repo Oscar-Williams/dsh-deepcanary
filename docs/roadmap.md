@@ -2,55 +2,48 @@
 
 [简体中文](roadmap.zh-CN.md)
 
-DeepCanary helps developers run long-lived DeepSeek Harness sessions reliably, surface blocking requests immediately, and return to the exact task without noise.
+DeepCanary helps developers run long-lived DeepSeek Harness sessions reliably, recover unresolved items after restarts, suppress duplicate or stale interruptions, and return to the exact task with clear evidence.
 
-## Delivered in 0.2.1-rc.1 – 0.2.1-rc.2 (DSH 0.3.0-rc.1)
+## Release Status Overview
 
-- Upgraded baseline to DeepSeek Harness `>=0.3.0-rc.1`, Node.js `^24.22.3 || >=26.13.1`, Cordis `~4.2.0`, and React `19.3.x` (while DSH `0.2.2-rc.5` users stay pinned on `0.2.0-rc.3`).
-- Delivered client styles through standard `meta().stylesheets` for host-managed `@scope` isolation without manual DOM injection.
-- Migrated sidebar indicators to `sidebar.session.row.trailing` (C3/C2 only, C3 priority), integrated optional native `sessionPanelActivities` for the current session, streamlined `QuickPeekDrawer` for cross-session triage independent of main-inbox filters, and added foreground visibility deduplication via `layout.panelInfo`, `sessions.retainInfo`, `uiSession.sessionStatus`, and multi-tab `BroadcastChannel` presence.
-- Closed key local & remote UX gaps: live-session notification clicks stay on the target Conversation view, resolved alerts auto-close stale OS toasts, zero-permission tab title badges and optional Web Audio chimes back up system popups, and Webhooks add official Feishu/DingTalk signing, Slack/Discord/Telegram/Pushover presets, opt-in safe workspace labels, restart remaining-delay rescheduling, stage-2 escalation ladder, exponential retries, and UI failure diagnostics.
-- Added zero-body `TOOL_SPIN_LOOP` & `COMPACTION_CHURN` stop-loss detection, post-background-job silent hang attribution, parent-session subagent failure rollup & termination cascade, long-run milestone completion notices, workspace filter & safe per-workspace policy overrides, mobile remote-connection touch polish, passive `auto-resume`/`timeline`/`agent-team` event handling, and the read-only `ctx.deepcanary` extension API.
-- Upgraded user-question projection reads to `getProjections(session, ['userQuestions'])` with stopped-unit/watermark checks, added `run_code`/`cua_*`/`document_*` long-running tool classification and structured `errorCode` attribution, and migrated all five host contracts to `@deepseek-ai/dsh-session-store`, `@deepseek-ai/dsh-session-data-persisted`, and `@deepseek-ai/dsh-host-authentication-token`.
+- **Current DSH `0.3.0-rc.2` pre-release candidate**: `0.2.2-rc.1` (consolidates internal unpublished transition candidates `0.2.1-rc.1` – `0.2.1-rc.3` with full privacy, authority, delivery, and build hardening).
+- **Published legacy DSH `0.2.2-rc.5` line**: `0.2.0-rc.3` (remains installable via `dsh-deepcanary@0.2.0-rc.3` for users who have not upgraded to DSH `0.3.0-rc.2`).
 
-## Delivered in 0.2.0-rc.1 – 0.2.0-rc.3
+## Delivered in `0.2.2-rc.1` (DSH `>=0.3.0-rc.2`)
 
-- Upgraded baseline to DeepSeek Harness `>=0.2.2-rc.5` and Node.js `>=24.9.0` while remaining forward-compatible with `0.2.3-alpha.3+` client settings.
-- Rebuilt the client in modular React TSX using DSH native theme tokens, adding a native `sidebar.panellist` + `main` workspace view, quick-peek drawer, sidebar session row status dots, hover summaries, and context menu integration.
-- Added SSE real-time delta push on `GET /api/dsh-deepcanary/events`.
-- Added away-from-desk metadata-only Webhook escalation for Generic JSON, Feishu, DingTalk, WeCom, Bark, and ntfy with HMAC-SHA256 signing and connectivity testing.
-- Fixed `quietHours.timeZone` enforcement, O(1) incremental session folding, indexed automation lookups, and real host WebServer outage detection.
+- Aligned baseline with DeepSeek Harness `>=0.3.0-rc.2`, Node.js `^24.22.3 || >=26.13.1`, Cordis `~4.2.0`, and React `19.3.x`.
+- Delivered client styles through standard `meta().stylesheets` for host-managed `@scope` isolation, wrapped in an IIFE for safe duplicate classic-script loading.
+- Migrated sidebar indicators to `sidebar.session.row.trailing` (C3/C2 only, C3 priority), integrated optional `sessionPanelActivities`, streamlined `QuickPeekDrawer`, and added foreground visibility deduplication with request-scoped C3 protection and same-origin `BroadcastChannel` presence.
+- Enforced strict zero-prose privacy boundaries across `judgeSignal`, persistence, public `/state` & `/settings` (masked webhook target only), OS notifications, outbound webhooks (authorized workspace alias only, SSRF host guard, `redirect: 'error'`, single-attempt bounded test), and the read-only `ctx.deepcanary` extension API.
+- Tightened C3 authority strictly to `approval/asked` and authoritative open `userQuestions` projections; unified `compaction/start` + `summary` + `end` counting per `compactionId` (excluding manual/failed compactions and separate `compaction/prune`); added zero-body `TOOL_SPIN_LOOP` / `COMPACTION_CHURN`, post-background hang attribution, parent-session subagent failure rollup, and bounded 5-second SSE rotation compatible with Desktop's 10-second update drain lock.
+
+## Delivered in `0.2.0-rc.1` – `0.2.0-rc.3` (DSH `0.2.2-rc.5`)
+
+- Modular React TSX native UI (`sidebar.panellist`, `main`, quick-peek drawer, hover summaries, context menus, native settings).
+- Real-time SSE delta sync (`GET /api/dsh-deepcanary/events`) and away-from-desk metadata-only Webhooks with HMAC-SHA256 signing.
+- IANA time-zone quiet hours, rolling hourly interrupt budgets, O(1) incremental session folding, and host WebServer probe tracking.
 
 ## Core Focus and Boundaries
 
-DeepCanary is built as a durable, low-noise attention inbox rather than a stateless sound-and-toast notifier or a full-content IM chat bridge:
+- **Durable decision inbox**: Recovers pending C3 approvals, C3 questions, and C2 repeated failures or stalls across parallel sessions and host restarts.
+- **Deterministic noise governance**: Same-cause coalescing, rolling hourly budgets, authority-upgrade re-alerting, quiet hours, muting, and snooze lifecycles with explainable policy traces.
+- **Metadata-only privacy**: Never persists or transmits prompts, transcripts, tool arguments, credentials, or raw error logs.
+- **Strict read-only boundaries**: Never injects prompts, auto-approves permissions, executes shell commands, or patches host binaries.
 
-- **Durable decision inbox**: Persists actionable C3 approvals, C3 questions, and C2 repeated failures or stalls across parallel sessions, subagents, background automations, and host restarts.
-- **Deterministic noise governance**: Prevents alert fatigue through same-cause coalescing, rolling hourly budgets, authority-upgrade re-alerting, IANA timezone quiet hours, per-session muting, and snooze lifecycles.
-- **Metadata-only away-from-desk escalation**: Escalates to external webhooks only when blocking items go unanswered locally, without ever transmitting prompts, conversation transcripts, tool arguments, or raw command output.
-- **Native integration and strict read-only boundaries**: Follows DSH native theme tokens and public extension contracts; never injects prompts into model turns, auto-approves permissions, or patches host binaries.
+## Planned Next (`0.2.3` – `0.3.x`)
 
-## Near-Term (`0.2.x`)
+Planned work focuses on verifiable user outcomes rather than fixed calendar dates:
 
-Planned work on the current `0.2.x` line, organized by item rather than fixed dates:
-
-| Item | Scope |
+| Priority | Planned User Outcome |
 | --- | --- |
-| DSH `0.3.0` Desktop & `next` release readiness | Complete official Windows Desktop `0.3.0` acceptance with the same frozen archive once the desktop build ships, and publish via npm `next` before evaluating `latest` switch |
-| Workspace-aware grouping & policies | Group and filter pending items by DSH workspace project identity, with per-workspace mute and escalation overrides |
-| Multi-agent & background failure recovery | Subscribe to `@deepseek-ai/dsh-agent-team` public events, deepen tracking for named subagents, side sessions, `session-auto-resume`, and cron jobs |
-| Away-from-desk routing & channel polish | Route escalations to different webhook targets by level or workspace, surface delivery-failure diagnostics, and evaluate Slack/Discord presets |
+| `0.2.3` Reliability foundation | Strengthen restart recovery, delivery cancellation consistency, and low-noise regression coverage while decomposing internal host service responsibilities without changing public contracts |
+| `0.2.3` Autonomous-run noise reduction | Distinguish automatic session continuation and intermediate autonomous goal rounds from real human waits so long-running sessions stop firing repetitive completion alerts |
+| `0.3.x` Multi-agent aggregation | Consolidate repeated sibling subagent/team failures under their lead session while keeping independent human approval/question requests distinct and directly jumpable |
+| `0.3.x` Desktop focus restraint | Reduce non-critical local popup interruptions during active desktop work while keeping reliable C3 human channels intact |
 
-## Long-Term (`DSH 0.2.3-rc.1+` to `1.0.0`)
+## Long-Term Goals (`0.4.0` – `1.0.0`)
 
-Once DeepSeek Harness `0.2.3-rc.1` ships as the mainstream channel alongside an official desktop build, DeepCanary plans to adopt new host capabilities and expand into an ecosystem-wide attention layer:
-
-| Item | Scope |
-| --- | --- |
-| Native `0.2.3` UI & timeline cooperation | Subscribe to `ui-session-status` to suppress redundant alerts for actively viewed sessions, integrate `ui-session-panel` inline status controls, and consume structured `experimental/timeline` blocking states without storing conversation content |
-| Host IM reuse & remote mobile triage | Reuse official DSH IM connectors for metadata-only escalation when configured, and optimize narrow-screen triage flows for `remote-connection` access |
-| Official native desktop notification contract | Adopt first-party Electron notification and window-focus APIs once DSH exposes a public plugin IPC contract |
-| Read-only `ctx.deepcanary` extension API | Expose a controlled metadata ingestion and subscription contract so other DSH plugins can route alerts through DeepCanary's prioritization, quiet hours, budgets, and escalation pipeline |
-| Multi-instance read-only overview & `1.0.0` | Explore read-only metadata aggregation across desktop, WSL2, and remote Linux DSH instances, targeting `1.0.0` after clean continuity across at least two DSH minor releases and extended soak verification |
+- **Privacy, compatibility, and long-soak stability**: Maintain clean continuity across at least two DSH minor releases with extended soak verification, deterministic recovery, and zero-prose guarantees before freezing `1.0.0`.
+- **Host-gated ecosystem integration**: Adopt official native desktop notification/focus IPC, official IM connector notification contracts, multi-instance read-only overview, and a frozen `ctx.deepcanary` v1 contract only as upstream DSH exposes stable public APIs and full platform verification is completed.
 
 See [Changelog](../CHANGELOG.md) for delivered changes and [Development](development.md) for contributor instructions.

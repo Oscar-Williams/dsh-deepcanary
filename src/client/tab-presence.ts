@@ -6,11 +6,12 @@
  */
 
 export interface TabPresenceMessage {
-  readonly type: 'presence' | 'leave'
+  readonly type: 'presence' | 'leave' | 'milestone-chime'
   readonly tabId: string
   readonly focused: boolean
   readonly activePanelId: string | null | undefined
   readonly sessionId: string | undefined
+  readonly itemId?: string
   readonly at: number
 }
 
@@ -32,6 +33,7 @@ export interface BroadcastChannelLike {
 
 export class TabPresenceCoordinator {
   private readonly peers = new Map<string, PeerPresenceEntry>()
+  private readonly announcedMilestones = new Set<string>()
   private readonly channel: BroadcastChannelLike | undefined
   private disposed = false
 
@@ -74,6 +76,14 @@ export class TabPresenceCoordinator {
       this.peers.delete(msg.tabId)
       return
     }
+    if (msg.type === 'milestone-chime' && typeof msg.itemId === 'string' && msg.itemId.length > 0) {
+      if (this.announcedMilestones.size >= 256) {
+        const oldest = this.announcedMilestones.values().next().value
+        if (oldest !== undefined) this.announcedMilestones.delete(oldest)
+      }
+      this.announcedMilestones.add(msg.itemId)
+      return
+    }
     if (msg.type !== 'presence' || typeof msg.at !== 'number' || !Number.isFinite(msg.at)) return
     this.peers.set(msg.tabId, {
       focused: msg.focused === true,
@@ -96,6 +106,30 @@ export class TabPresenceCoordinator {
       }
     }
     return false
+  }
+
+  /** Claim/broadcast a milestone chime across same-origin tabs so only one tab plays it. */
+  claimMilestoneChime(itemId: string): boolean {
+    if (!itemId || this.announcedMilestones.has(itemId)) return false
+    if (this.announcedMilestones.size >= 256) {
+      const oldest = this.announcedMilestones.values().next().value
+      if (oldest !== undefined) this.announcedMilestones.delete(oldest)
+    }
+    this.announcedMilestones.add(itemId)
+    if (!this.disposed && this.channel) {
+      try {
+        this.channel.postMessage({
+          type: 'milestone-chime',
+          tabId: this.tabId,
+          focused: false,
+          activePanelId: undefined,
+          sessionId: undefined,
+          itemId,
+          at: Date.now(),
+        } satisfies TabPresenceMessage)
+      } catch { /* ignore */ }
+    }
+    return true
   }
 
   dispose(): void {

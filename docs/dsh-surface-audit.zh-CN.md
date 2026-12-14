@@ -2,7 +2,7 @@
 
 [English](dsh-surface-audit.md) · [架构说明](architecture.zh-CN.md)
 
-DeepCanary 面向 DeepSeek Harness `>=0.3.0-rc.1` 的 WebUI 与 Windows 桌面版，所有宿主契约脚本通过 `DSH_RUNTIME` 指定实际运行时目录执行验证。
+DeepCanary 面向 DeepSeek Harness `>=0.3.0-rc.2` 的 WebUI 与 Windows 桌面版，所有宿主契约脚本通过 `DSH_RUNTIME` 指定实际运行时目录执行验证。
 
 | 宿主接口 | DeepCanary 用途 |
 | --- | --- |

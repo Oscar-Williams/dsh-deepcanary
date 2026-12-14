@@ -43,6 +43,8 @@ interface PersistedItem {
   sessionId?: string
   sessionRef?: string
   workspaceRef?: string
+  workspaceKey?: string
+  firstOccurredAt?: string
   occurredAt: string
   level: AttentionLevel
   action: AttentionAction
@@ -70,7 +72,7 @@ interface PersistedItem {
   targetAvailable?: boolean
   taskState?: TaskState
   questionState?: 'open' | 'continued'
-  feedback?: { useful: boolean; value?: FeedbackValue; note?: string; at: string }
+  feedback?: { useful: boolean; value?: FeedbackValue; at: string }
   bundleKey?: string
   bundleCount?: number
   reasonCodes?: ReasonCode[]
@@ -150,21 +152,42 @@ export function resolveStateDir(value: string): string {
   return path.resolve(value)
 }
 
+const SAFE_TOOL_PARAM = /^[A-Za-z][A-Za-z0-9_.:/-]{0,63}$/
+const SAFE_WORKSPACE_KEY = /^[A-Za-z0-9._\u4e00-\u9fff-]{1,48}$/
+
+function sanitizeMessageParams(params: MessageParams | undefined): MessageParams | undefined {
+  if (params === undefined) return undefined
+  const out: MessageParams = {}
+  for (const key of ['threshold', 'failureCount', 'activeSubagents', 'idleMs', 'idleMinutes', 'contextCompactions', 'backgroundJobs', 'cycleLength', 'runMinutes'] as const) {
+    const value = params[key]
+    if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
+  }
+  if (typeof params.toolName === 'string' && SAFE_TOOL_PARAM.test(params.toolName.trim())) {
+    out.toolName = params.toolName.trim()
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 function toPersisted(item: InboxItem): PersistedItem {
   const timeline = sanitizeTimeline(item.timeline)
+  const safeParams = sanitizeMessageParams(item.messageParams)
+  const safeWsKey = typeof item.workspaceKey === 'string' && SAFE_WORKSPACE_KEY.test(item.workspaceKey) ? item.workspaceKey : undefined
+  const firstOccurredAt = typeof item.firstOccurredAt === 'string' && Number.isFinite(Date.parse(item.firstOccurredAt)) ? item.firstOccurredAt : undefined
   return {
     id: item.id,
     ...(item.task === undefined ? {} : { task: { ...item.task } }),
     ...(item.sessionId ? { sessionId: item.sessionId } : {}),
     ...(item.sessionRef || item.sessionId ? { sessionRef: item.sessionRef ?? hashMetadata(item.sessionId as string) } : {}),
     ...(item.workspaceRef || item.workspaceId ? { workspaceRef: item.workspaceRef ?? hashMetadata(item.workspaceId as string) } : {}),
+    ...(safeWsKey ? { workspaceKey: safeWsKey } : {}),
+    ...(firstOccurredAt ? { firstOccurredAt } : {}),
     occurredAt: item.occurredAt,
     level: item.level,
     action: item.action,
     confidence: item.confidence,
     reasonCode: item.reasonCode,
     ...(item.messageKey === undefined ? {} : { messageKey: item.messageKey }),
-    ...(item.messageParams === undefined ? {} : { messageParams: { ...item.messageParams } }),
+    ...(safeParams === undefined ? {} : { messageParams: safeParams }),
     ...(item.suggestionKey === undefined ? {} : { suggestionKey: item.suggestionKey }),
     ...(item.policyVersion === undefined ? {} : { policyVersion: item.policyVersion }),
     why: item.why.slice(0, 500),
@@ -188,7 +211,7 @@ function toPersisted(item: InboxItem): PersistedItem {
     ...(item.targetAvailable === undefined ? {} : { targetAvailable: item.targetAvailable }),
     ...(item.taskState === undefined ? {} : { taskState: item.taskState }),
     ...(item.questionState === undefined ? {} : { questionState: item.questionState }),
-    ...(item.feedback ? { feedback: { ...item.feedback, ...(item.feedback.note ? { note: item.feedback.note.slice(0, 200) } : {}) } } : {}),
+    ...(item.feedback ? { feedback: { useful: item.feedback.useful, ...(item.feedback.value === undefined ? {} : { value: item.feedback.value }), at: item.feedback.at } } : {}),
     ...(item.bundleKey ? { bundleKey: item.bundleKey } : {}),
     bundleCount: item.bundleCount,
     reasonCodes: [...item.reasonCodes],
@@ -197,8 +220,13 @@ function toPersisted(item: InboxItem): PersistedItem {
 }
 
 function fromPersisted(item: PersistedItem): InboxItem {
-  const feedback = isPersistedFeedback(item.feedback) ? item.feedback : undefined
+  const feedback = isPersistedFeedback(item.feedback)
+    ? { useful: item.feedback.useful, ...(item.feedback.value === undefined ? {} : { value: item.feedback.value }), at: item.feedback.at }
+    : undefined
   const timeline = sanitizeTimeline(item.timeline)
+  const safeParams = sanitizeMessageParams(item.messageParams)
+  const safeWsKey = typeof item.workspaceKey === 'string' && SAFE_WORKSPACE_KEY.test(item.workspaceKey) ? item.workspaceKey : undefined
+  const firstOccurredAt = typeof item.firstOccurredAt === 'string' && Number.isFinite(Date.parse(item.firstOccurredAt)) ? item.firstOccurredAt : undefined
   return {
     eventId: item.id,
     id: item.id,
@@ -208,6 +236,8 @@ function fromPersisted(item: PersistedItem): InboxItem {
     ...(isSafeOpaqueId(item.sessionId) ? { sessionId: item.sessionId } : {}),
     ...(item.sessionRef ? { sessionRef: item.sessionRef } : {}),
     ...(item.workspaceRef ? { workspaceRef: item.workspaceRef } : {}),
+    ...(safeWsKey ? { workspaceKey: safeWsKey } : {}),
+    ...(firstOccurredAt ? { firstOccurredAt } : {}),
     occurredAt: item.occurredAt,
     level: item.level,
     action: item.action,
@@ -215,7 +245,7 @@ function fromPersisted(item: PersistedItem): InboxItem {
     reasonCode: item.reasonCode,
     schemaVersion: ATTENTION_PROTOCOL_VERSION,
     messageKey: item.messageKey ?? `item.reason.${item.reasonCode}`,
-    ...(item.messageParams === undefined ? {} : { messageParams: { ...item.messageParams } }),
+    ...(safeParams === undefined ? {} : { messageParams: safeParams }),
     ...(item.suggestionKey === undefined && item.suggestedAction === undefined
       ? {}
       : { suggestionKey: item.suggestionKey ?? `item.suggestion.${item.reasonCode}` }),
@@ -471,13 +501,13 @@ function isFeedbackValue(value: unknown): value is FeedbackValue {
 
 function isPersistedFeedback(value: unknown): value is NonNullable<PersistedItem['feedback']> {
   if (value === null || typeof value !== 'object') return false
-  const feedback = value as Partial<NonNullable<PersistedItem['feedback']>>
+  const feedback = value as Partial<NonNullable<PersistedItem['feedback']>> & { note?: unknown }
   return typeof feedback.useful === 'boolean'
     && typeof feedback.at === 'string'
     && feedback.at.length > 0
     && feedback.at.length <= 64
     && (feedback.value === undefined || isFeedbackValue(feedback.value))
-    && (feedback.note === undefined || (typeof feedback.note === 'string' && feedback.note.length <= 200))
+    && (feedback.note === undefined || typeof feedback.note === 'string')
 }
 
 function isInboxStatus(value: string): value is InboxStatus {

@@ -116,13 +116,23 @@ describe('0.2.1-rc.2 Short-Term P0 closures', () => {
   })
 
   it('formats native Feishu/DingTalk signatures, new channels, workspace alias, and retries with lastError', async () => {
-    const meta = metadataForItem({
+    const metaUnaliased = metadataForItem({
       ...mockInboxItem(),
       eventId: 'item-1',
       schemaVersion: 4,
       confidence: 0.98,
       workspaceLabel: 'C:\\secret\\path\\my-repo',
     } as InboxItem, 1_700_000_000_000, { includeWorkspaceLabel: true, escalationStage: 2 })
+    // Raw directory name must NEVER leak outbound without an explicit authorized workspaceAlias.
+    expect(metaUnaliased.workspaceLabel).toBeUndefined()
+
+    const meta = metadataForItem({
+      ...mockInboxItem(),
+      eventId: 'item-1',
+      schemaVersion: 4,
+      confidence: 0.98,
+      workspaceLabel: 'C:\\secret\\path\\my-repo',
+    } as InboxItem, 1_700_000_000_000, { includeWorkspaceLabel: true, workspaceAlias: 'my-repo', escalationStage: 2 })
     expect(meta.workspaceLabel).toBe('my-repo')
     expect(meta.escalationStage).toBe(2)
 
@@ -169,7 +179,7 @@ describe('0.2.1-rc.2 Short-Term P0 closures', () => {
       secondEscalationMinutes: 0,
       levels: 'C3',
       includeWorkspaceLabel: false,
-    }).lastError).toBe('HTTP 503')
+    }).lastError).toBe('http-503')
   })
 })
 
@@ -252,22 +262,40 @@ describe('0.2.1-rc.2 Mid-Term loop stop-loss, subagent rollup, workspace policy 
         summary: 'Found api_key=sk-123 in prompt',
       })).toThrow(/metadata-only/)
 
+      // Register a known session in the quiet workspace so workspace policy applies cleanly.
+      const listeners = new Map<string, (...args: any[]) => void>()
+      const serviceWithSession = new DeepCanaryService({
+        on: (name: string, fn: (...args: any[]) => void) => { listeners.set(name, fn) },
+      } as unknown as Context, {
+        stateDir: await mkdtemp(path.join(os.tmpdir(), 'dc-rc2-ws-sess-')),
+        workspacePolicies: {
+          'sandbox-lab': { alias: 'lab', mode: 'quiet' },
+        },
+      })
+      await serviceWithSession.ready
+      serviceWithSession.start()
+      listeners.get('session/created')?.({ id: 'known-lab-session', header: { cwd: 'F:\\work\\sandbox-lab' } })
+      const extApi2 = createExtensionApi(serviceWithSession)
+
       const delivered: number[] = []
-      const unsub = extApi.subscribe(delta => delivered.push(delta.revision))
-      const verdict = await extApi.reportSignal({
+      const unsub = extApi2.subscribe(delta => delivered.push(delta.revision))
+      const verdict = await extApi2.reportSignal({
         sourcePlugin: 'dsh-ci-watcher',
         kind: 'TASK_FAILED',
-        summary: 'Local CI check failed on branch.',
-        workspaceLabel: 'sandbox-lab',
-        toolName: 'ci-check',
+        summary: 'SYNTHETIC_SENTINEL_NEVER_STORE',
+        sessionId: 'known-lab-session',
+        toolCategory: 'shell',
       })
       unsub()
       expect(verdict?.level).toBe('C2')
       // Workspace quiet override downgrades INTERRUPT -> INBOX without local popup
       expect(verdict?.action).toBe('INBOX')
       expect(delivered.length).toBeGreaterThan(0)
-      const snap = extApi.getSnapshot()
+      const snap = extApi2.getSnapshot()
       expect(snap.inbox[0]?.workspaceLabel).toBe('lab')
+      expect(JSON.stringify(snap)).not.toContain('SYNTHETIC_SENTINEL_NEVER_STORE')
+      await serviceWithSession.dispose()
+      await rm(serviceWithSession.store.directory, { recursive: true, force: true })
       await service.dispose()
     } finally {
       await rm(tmp, { recursive: true, force: true })
@@ -356,6 +384,9 @@ describe('0.2.1-rc.2 Mid-Term loop stop-loss, subagent rollup, workspace policy 
           secondEscalationMinutes: 0,
           levels: 'C3',
           includeWorkspaceLabel: true,
+        },
+        workspacePolicies: {
+          'prod-api': { alias: 'prod-api', mode: 'normal' },
         },
       }, {
         webhookFetch: async (url, init) => {

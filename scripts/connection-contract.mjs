@@ -63,7 +63,7 @@ try {
   assert.equal((await response.json()).plugin.version, expectedVersion)
   checks.authenticatedVersion = true
 
-  // Verify authenticated SSE streaming frame delivery and clean abort.
+  // Verify authenticated SSE streaming frame delivery, bounded rotation, and clean abort.
   const sseAbort = new AbortController()
   const sseResp = await fetch(eventsUrl, { headers: { ...headers, accept: 'text/event-stream' }, signal: sseAbort.signal })
   assert.equal(sseResp.status, 200)
@@ -73,8 +73,20 @@ try {
   const firstText = new TextDecoder().decode(firstChunk.value)
   assert.ok(firstText.includes('event: connected'))
   sseAbort.abort()
+  await sseReader.cancel().catch(() => undefined)
   sseReader.releaseLock()
+
+  // Verify bounded 5s SSE rotation closes cleanly with explicit rotate event (compatible with Desktop 10s drain lock).
+  const rotStart = Date.now()
+  const rotResp = await fetch(eventsUrl, { headers: { ...headers, accept: 'text/event-stream' } })
+  assert.equal(rotResp.status, 200)
+  const rotText = await rotResp.text()
+  const rotElapsed = Date.now() - rotStart
+  assert.ok(rotText.includes('event: connected'))
+  assert.ok(rotText.includes('event: rotate'))
+  assert.ok(rotElapsed < 8_000, `bounded SSE rotation exceeded safe Desktop drain margin: ${rotElapsed}ms`)
   checks.authenticatedSseStream = true
+  checks.boundedSseRotationMs = rotElapsed
 
   assert.equal((await fetch(health, { headers: { ...headers, origin: 'https://untrusted.example' } })).status, 403)
   const untrustedHost = await new Promise((resolve, reject) => {

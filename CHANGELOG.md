@@ -2,7 +2,28 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
-## 0.2.1-rc.3 — 2026-12-15
+## 0.2.2-rc.1 — 2026-12-15
+
+First public pre-release targeting DeepSeek Harness `>=0.3.0-rc.2` on WebUI and Windows Desktop (consolidating internal transition candidates `0.2.1-rc.1` through `0.2.1-rc.3`, plus full P0 privacy, authority, delivery, and build hardening):
+
+- **Privacy & Trust Boundaries (P0-1)**:
+  - Enforced closed-enum reason summaries unconditionally across `judgeSignal`, `safeVerdict`, persistence, `ctx.deepcanary`, and outbound Webhooks so free text (including non-keyword prose and legacy `feedback.note`) never enters local state, HTTP responses, or webhooks.
+  - Masked `webhook.url` in public `/state` and `/settings` responses (`configured` + origin-only `maskedTarget`), blocked private/link-local/metadata SSRF hosts, prevented saved secrets from leaking to overridden test URLs, restricted outbound workspace labels strictly to user-authorized `workspaceAlias`, and removed raw session titles/directory names from OS notification bodies.
+  - Hardened `ctx.deepcanary`: removed external `HOST_STALL_RECOVERED`, required known `sessionId`, enforced a per-source active item quota, returned deep-cloned read-only snapshots/receipts, and isolated throwing subscribers.
+- **Authoritative C3 Gate & Request-Scoped Dedupe (P0-2)**:
+  - Restricted runtime C3 strictly to `approval/asked` (even when `toolName === 'ask_user_question'`) and authoritative `userQuestions` projection (`state === 'open'`), eliminating C3 false positives from generic `humanNeeded` flags or bare tool calls.
+  - Added request-scoped C3 verification across live and restored reminders and prevented foreground dedupe from suppressing concurrent sibling C3 requests in the same session when only an opaque pending key is exposed.
+- **Real DSH `0.3.0-rc.2` Compaction & Team Contracts (P0-3)**:
+  - Unified compaction counting in `ContextDshAdapter` by `compactionId`: one `compaction/start` + `summary` + successful `end` counts once (excluding manual `turn: null`, failed compactions, replays, and separate `compaction/prune` events), fixing false `COMPACTION_CHURN` alerts.
+  - Removed speculative event strings and validated `team/task` v2 metadata without accessing forbidden prose/owner fields; ignored historical `team/member.failed` records.
+- **Delivery Cancellation, Bounded Sync Test & SSE Hardening (P0-4)**:
+  - Propagated `AbortController` cancellation and per-attempt fresh config/eligibility re-checks across scheduled webhook timers and retries; prohibited policy-downgraded C2 (`INBOX`/`DIGEST`) items from bypassing into webhooks; enforced `redirect: 'error'` and platform JSON response checks; made `POST /webhook/test` strictly single-attempt within a bounded deadline (`<= 4.5s`) and bounded POST body reads (`<= 2s`) to stay well inside Desktop's 10s update drain lock.
+  - Hardened bounded 5s SSE rotation with explicit `event: rotate` frames, abort-listener cleanup, active eviction/disposal closing, backpressure coalescing, client content-type/frame validation, jittered backoff (`503` `Retry-After` aware), 150ms visible / 2s hidden rotation with immediate visibility wake, claim-race serialization, and bounded client tracking Sets.
+- **Client Duplicate-Load Safety, DSH `0.3.0-rc.2` Baseline & Gates (P0-5)**:
+  - Wrapped `lib/client.js` in an IIFE so duplicate classic-script execution never throws duplicate `const` declaration errors; paired `uiSession` + `uiSession.sessionStatus` cleanly; fixed `TabTitleBadge` foreign numeric prefix preservation; displayed active item waiting time from `firstOccurredAt`; surfaced webhook delivery failure banner with Settings shortcut in `InboxWorkspace`.
+  - Upgraded all 20 `@deepseek-ai/dsh-*` devDependencies, `engines.dsh` (`>=0.3.0-rc.2`), CI workflows, and candidate verification scripts to `0.3.0-rc.2`, added `--no-cache` cold verification, explicit package file checks, and duplicate-eval audit.
+
+## 0.2.1-rc.3 — 2026-12-15 (Internal Transition Candidate)
 
 - Fixed an interaction with DeepSeek Harness Desktop's in-app updater (`installDesktopUpdateTaskControl` 10-second `connection/request` drain lock): `GET /api/dsh-deepcanary/events` now rotates SSE connections cleanly after 5 seconds (`maxLifetimeMs = 5000`) while `CanaryController` seamlessly reconnects on clean EOF and syncs revision drift via the `connected` frame, preventing `desktop update: task inspection timed out` during future Desktop upgrades.
 - Verified full 12/12 candidate checks and live host compatibility against DSH `0.3.0-rc.2`.

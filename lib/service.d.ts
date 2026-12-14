@@ -69,6 +69,7 @@ export declare class DeepCanaryService {
     constructor(ctx: Context, input?: DeepCanaryConfigInput | DeepCanaryRuntimeConfig, options?: DeepCanaryServiceOptions);
     start(): void;
     setRegisteredTools(names: readonly string[]): void;
+    hasKnownSession(sessionId: string): boolean;
     ingest(signal: CanarySignal): Promise<InboxItem | undefined>;
     /** Read snapshot; only mutates if a scheduled reminder or mute actually becomes due. */
     snapshot(): PublicSnapshot;
@@ -77,7 +78,7 @@ export declare class DeepCanaryService {
     private buildStatus;
     settings(): PublicSettings;
     updateSettings(input: Record<string, unknown>): Promise<PublicSettings>;
-    testWebhook(override?: Record<string, unknown>): Promise<WebhookTestResult>;
+    testWebhook(override?: Record<string, unknown>, signal?: AbortSignal): Promise<WebhookTestResult>;
     inbox(limit?: number): PublicInboxItem[];
     seen(id: string): boolean;
     acknowledge(id: string): boolean;
@@ -91,7 +92,7 @@ export declare class DeepCanaryService {
         reasonCode?: SuppressibleReasonCode;
     };
     unsuppress(reasonCode: string): boolean;
-    feedback(id: string, useful: boolean, note?: string, value?: FeedbackValue): boolean;
+    feedback(id: string, useful: boolean, _note?: string, value?: FeedbackValue): boolean;
     explain(id: string): PublicInboxItem | undefined;
     dryRun(input: DryRunRequest): Promise<DryRunResult>;
     jump(id: string): {
@@ -123,6 +124,8 @@ export declare class DeepCanaryService {
     private checkStalls;
     private cascadeChildRecovery;
     private rescheduleRestoredWebhooks;
+    private webhookTargetVersion;
+    private workspacePolicyFor;
     private maybeScheduleWebhook;
     private scheduleSecondEscalation;
     private findBundle;
@@ -134,6 +137,7 @@ export declare class DeepCanaryService {
     private resetLivenessTimer;
     private resetHostProbeTimer;
     private publicSettings;
+    /** Enforce mandatory zero-prose metadata boundary unconditionally (even if privacySafeSummary is toggled off). */
     private safeVerdict;
     private toPublic;
     private isPending;

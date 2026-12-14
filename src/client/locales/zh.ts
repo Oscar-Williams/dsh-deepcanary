@@ -216,7 +216,7 @@ export const zh = {
   'settings.webhookSecret': 'HMAC-SHA256 签名密钥，可选',
   'settings.webhookDelay': '本地未响应后延迟推送，单位分钟，0 为立即发送',
   'settings.webhookSecondDelay': '二次升级提醒间隔，单位分钟（0 为关闭，最多 2 次）',
-  'settings.webhookIncludeWorkspace': '在离桌元数据中附带安全工作区目录名/别名（不含完整路径）',
+  'settings.webhookIncludeWorkspace': '在离桌元数据中仅附带用户授权的工作区别名（绝不外发真实路径或目录名）',
   'settings.webhookLevels': '推送范围',
   'settings.webhookLevelsC3': '仅 C3 阻塞事项',
   'settings.webhookLevelsC2': 'C3 阻塞与 C2 异常',

@@ -273,6 +273,19 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
         </div>
       </header>
 
+      {webhookStatus?.lastOutcome === 'error' && (
+        <div className="dc-banner is-error" role="alert" style={{ margin: '8px 14px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <span>
+            {controller.t('health.webhookError', {
+              error: webhookStatus.lastError ?? (webhookStatus.lastStatusCode ? `HTTP ${webhookStatus.lastStatusCode}` : 'error'),
+            })}
+          </span>
+          <button type="button" className="dc-btn is-sm" onClick={() => controller.openSettings()}>
+            {controller.t('nav.openSettings')}
+          </button>
+        </div>
+      )}
+
       <div className="dc-toolbar">
         <div className="dc-tabs" role="tablist">
           {tabs.map(tab => (

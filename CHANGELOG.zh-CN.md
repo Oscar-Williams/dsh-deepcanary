@@ -2,7 +2,28 @@
 
 [English](CHANGELOG.md)
 
-## 0.2.1-rc.3 — 2026-12-15
+## 0.2.2-rc.1 — 2026-12-15
+
+面向 DeepSeek Harness `>=0.3.0-rc.2`（WebUI 与 Windows 桌面版）的首个公开预发布版本（合并内部过渡候选 `0.2.1-rc.1`～`0.2.1-rc.3` 全部能力，并完成五项 P0 隐私、权威证据、投递与构建加固）：
+
+- **纯元数据隐私与只读边界加固（P0-1）**：
+  - 在 `judgeSignal`、`safeVerdict`、持久化、`ctx.deepcanary` 与离席 Webhook 全链路强制采用封闭枚举文案，彻底阻断自由正文与旧版 `feedback.note` 进入账本、HTTP 响应或外发内容。
+  - 公开 `/state` 与 `/settings` 响应不再暴露完整 `webhook.url`（仅返回 `configured` 与仅含来源的 `maskedTarget`），拒绝内网/链路本地/元数据 SSRF 目标，防止更换测试 URL 时泄漏原密钥；离席工作区标签仅允许显式授权的 `workspaceAlias`；系统通知正文不再携带原始会话标题或目录名。
+  - 收紧 `ctx.deepcanary`：禁止外部上报 `HOST_STALL_RECOVERED`、校验已知 `sessionId`、按来源限额（每来源最多 20 项活跃待办）、返回深拷贝只读结果并隔离异常订阅监听器。
+- **C3 权威证据门槛与按请求级去重（P0-2）**：
+  - 将运行时 C3 严格限定于 `approval/asked`（即便 `toolName` 为 `ask_user_question` 仍归类为审批）与权威 `userQuestions` 投影（`state === 'open'`），彻底杜绝通用 `humanNeeded` 布尔标记或裸工具调用误升 C3。
+  - 统一对实时与恢复 C3 核验具体请求归属，并修复同会话并发多个 C3 请求时仅凭不透明宿主键误抑制兄弟请求的问题。
+- **DSH `0.3.0-rc.2` 真实压缩与 Team 契约校准（P0-3）**：
+  - 在 `ContextDshAdapter` 内按 `compactionId` 统一结算压缩：单次 `start + summary + 成功 end` 只计一次（排除 `turn: null` 手动压缩、失败压缩、事件重放及单独计数的 `compaction/prune`），修复单次压缩触发 `COMPACTION_CHURN` 误报。
+  - 删除臆测事件名，按 `0.3.0-rc.2` 真实 `team/task` v2 结构校验且绝不访问禁止的正文/负责人字段，忽略历史 `team/member.failed` 记录。
+- **投递撤销、测试请求时限与有界 SSE 加固（P0-4）**：
+  - 调度型 Webhook 支持在禁用、改址、已查看、解决、取消或卸载时通过 `AbortController` 立即中止等待与在途请求，每次尝试前动态复核最新配置与策略资格；禁止被静默/预算降级为 `INBOX`/`DIGEST` 的 C2 绕行外发；强制 `redirect: 'error'` 并校验飞书/钉钉/企微/Telegram/Pushover 业务返回码；同步测试接口 `POST /webhook/test` 严格单次发送（总时限 ≤ 4.5s）且所有 POST 读体限 2s，避免阻塞桌面版 10 秒更新排空锁。
+  - 加固 5 秒有界 SSE 流：显式发送 `event: rotate` 帧、正常关闭移除 `abort` 监听器、`clear()` 与超额淘汰主动关流、背压合并且断慢读者；前端校验内容类型与握手/轮转帧、区分异常 EOF 与 `503` 退避、支持可见 150ms / 隐藏 2s 轮转与切回即时唤醒，并对通知领取互斥与跟踪集合加界。
+- **客户端重复加载安全、DSH `0.3.0-rc.2` 基线与发布门禁（P0-5）**：
+  - `lib/client.js` 外层包裹 IIFE，彻底消除同上下文重复执行报 `const` 重复声明的风险；合并 `uiSession` 与 `uiSession.sessionStatus` 注入作用域；修复 `TabTitleBadge` 在未接管标题时误剥离宿主数字前缀的问题；详情卡活跃项等待时长改为自首次阻塞 `firstOccurredAt` 起算；主收件箱增加 Webhook 失败横幅与前往设置入口。
+  - 全部 20 个 `@deepseek-ai/dsh-*` 开发依赖、`engines.dsh`（`>=0.3.0-rc.2`）、GitHub CI 与候选门禁脚本统一升级至 `0.3.0-rc.2`，新增 `--no-cache` 冷跑验证、严格包清单校验与客户端重复执行门禁。
+
+## 0.2.1-rc.3 — 2026-12-15（内部过渡候选）
 
 - 修复与 DeepSeek Harness 桌面版应用内更新器的并发阻塞问题：DSH 桌面版更新锁（`installDesktopUpdateTaskControl`）会在 10 秒内等待所有进行中的 `connection/request` 排空，旧版永不结束的 SSE 长连接会导致 `desktop update: task inspection timed out`。现将 `GET /api/dsh-deepcanary/events` 调整为每 5 秒优雅轮转关闭（`maxLifetimeMs = 5000`），前端在正常 EOF 后 150ms 无感重连并通过 `connected` 帧对齐最新 revision，既保持实时推送又彻底消除更新超时。
 - 已完成对 DSH `0.3.0-rc.2` 的 12/12 全量候选门禁与双端兼容验证。

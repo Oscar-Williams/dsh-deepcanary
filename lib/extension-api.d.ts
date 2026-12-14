@@ -1,16 +1,25 @@
-import type { AttentionVerdict, CanarySignal, PublicSnapshot, ReasonCode, RuntimeStatus } from './types.js';
+import type { AttentionAction, AttentionLevel, CanarySignal, PublicSnapshot, ReasonCode, RuntimeStatus } from './types.js';
+export type ExternalToolCategory = 'shell' | 'filesystem' | 'network' | 'browser' | 'mcp' | 'subagent' | 'other';
 export interface ExternalSignalInput {
     readonly sourcePlugin: string;
     readonly kind: ReasonCode;
-    readonly summary: string;
+    /** Optional legacy caller field; ignored for storage/output to enforce zero-prose privacy. */
+    readonly summary?: string;
     readonly sessionId?: string;
-    readonly workspaceLabel?: string;
-    readonly toolName?: string;
+    /** Optional closed tool category; free-form tool names are never echoed from external callers. */
+    readonly toolCategory?: ExternalToolCategory;
     readonly dedupeKey?: string;
+}
+export interface ExternalReportReceipt {
+    readonly eventId: string;
+    readonly level: AttentionLevel;
+    readonly action: AttentionAction;
+    readonly reasonCode: ReasonCode;
+    readonly policyVersion: string;
 }
 export interface DeepCanaryExtensionApi {
     readonly version: string;
-    reportSignal(input: ExternalSignalInput): Promise<AttentionVerdict | undefined>;
+    reportSignal(input: ExternalSignalInput): Promise<ExternalReportReceipt | undefined>;
     getSnapshot(): PublicSnapshot;
     getStatus(): RuntimeStatus;
     subscribe(listener: (delta: {
@@ -26,11 +35,19 @@ declare module '@deepseek-ai/cordis' {
 /**
  * Validate and normalize an external plugin signal under strict privacy & authority boundaries:
  * - Authority is strictly capped at `derived` (external plugins can NEVER forge C3).
- * - Rejects sensitive content patterns, raw prompts, credentials, or disallowed reason codes.
+ * - External plugins can NEVER emit recovery signals (e.g. HOST_STALL_RECOVERED).
+ * - Zero free prose: summary and evidence text are ALWAYS generated from closed internal enums.
  */
 export declare function buildExternalCanarySignal(input: ExternalSignalInput, now?: number): CanarySignal;
 export declare function createExtensionApi(service: {
-    ingest(signal: CanarySignal): Promise<AttentionVerdict | undefined>;
+    ingest(signal: CanarySignal): Promise<{
+        eventId: string;
+        level: AttentionLevel;
+        action: AttentionAction;
+        reasonCode: ReasonCode;
+        policyVersion: string;
+    } | undefined>;
+    hasKnownSession?(sessionId: string): boolean;
     snapshot(): PublicSnapshot;
     status(): RuntimeStatus;
     events: {

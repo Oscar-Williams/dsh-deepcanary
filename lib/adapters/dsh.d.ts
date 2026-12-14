@@ -41,6 +41,9 @@ export interface SessionSnapshot {
     sameToolFailures?: number;
     lastFailedToolName?: string;
     contextCompactions?: number;
+    contextPrunes?: number;
+    /** Sequence number of the latest newly settled automatic compaction (undefined if none settled on latest event). */
+    confirmedAutoCompactionSeq?: number;
     lastToolName?: string;
 }
 export interface RuntimeHealth {

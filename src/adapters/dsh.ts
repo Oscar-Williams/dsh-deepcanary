@@ -41,6 +41,9 @@ export interface SessionSnapshot {
   sameToolFailures?: number
   lastFailedToolName?: string
   contextCompactions?: number
+  contextPrunes?: number
+  /** Sequence number of the latest newly settled automatic compaction (undefined if none settled on latest event). */
+  confirmedAutoCompactionSeq?: number
   lastToolName?: string
 }
 
@@ -107,6 +110,12 @@ interface SessionFoldState {
   humanWaits: Map<string, NonNullable<SessionSnapshot['humanWaits']>[number]>
   failures: ToolFailureState
   contextCompactions: number
+  contextPrunes: number
+  confirmedAutoCompactionSeq?: number
+  compactionStarts: Map<string, { manual: boolean }>
+  settledCompactionIds: Set<string>
+  prunedSeqs: Set<number>
+  teamTaskRevisions: Map<string, number>
   lastToolName?: string
   activeToolCount: number
   toolClass: ToolClass
@@ -438,6 +447,11 @@ function foldOneEvent(state: SessionFoldState, event: SessionEventRecord): void 
     delete state.failures.lastErrorCode
     delete state.failures.lastErrorName
     state.contextCompactions = 0
+    state.contextPrunes = 0
+    delete state.confirmedAutoCompactionSeq
+    state.compactionStarts.clear()
+    state.settledCompactionIds.clear()
+    state.prunedSeqs.clear()
     delete state.lastToolName
     state.activeToolCount = 0
     state.toolClass = 'unknown'
@@ -445,35 +459,21 @@ function foldOneEvent(state: SessionFoldState, event: SessionEventRecord): void 
   }
   const callId = toolCallIdOf(data)
   const observedToolName = toolNameOf(data) ?? (callId === undefined ? state.lastToolName : state.activeTools.get(callId))
-  const humanRequested = type === 'approval/asked'
-    || data.humanNeeded === true
-    || data.requiresApproval === true
-    || (type === 'tool/call' && typeof observedToolName === 'string' && /^ask[_-]user[_-]question$/i.test(observedToolName))
-    || type === 'user-questions/request'
-  const humanResolved = type === 'approval/decided'
-    || type === 'user-questions/response'
-    || type === 'user-questions/answered'
-    || (type === 'tool/result' && typeof observedToolName === 'string' && /^ask[_-]user[_-]question$/i.test(observedToolName))
-    || data.humanNeeded === false
-    || data.requiresApproval === false
-  if (humanRequested) {
+  // Authoritative approval waits come strictly from approval/asked & approval/decided (userQuestions come from projection).
+  if (type === 'approval/asked') {
     state.waitingForHuman = true
-    state.humanNeededReason = /ask[-_ ]?user|question|clarif/i.test(`${type} ${observedToolName ?? ''} ${String(data.kind ?? '')}`) ? 'question' : 'approval'
+    state.humanNeededReason = 'approval'
     if (seq !== undefined) state.humanNeededSeq = seq
-    const ref = humanActionRef(state.sessionId, state.humanNeededReason === 'question' ? 'HUMAN_QUESTION_PENDING' : 'HUMAN_APPROVAL_REQUIRED', data, seq)
-    state.humanWaits.set(ref, { humanActionRef: ref, reason: state.humanNeededReason, ...(seq === undefined ? {} : { seq }), time: time ?? state.createdAt })
+    const ref = humanActionRef(state.sessionId, 'HUMAN_APPROVAL_REQUIRED', data, seq)
+    state.humanWaits.set(ref, { humanActionRef: ref, reason: 'approval', ...(seq === undefined ? {} : { seq }), time: time ?? state.createdAt })
   }
-  if (humanResolved) {
-    const reason = type === 'approval/decided' ? 'HUMAN_APPROVAL_REQUIRED' : 'HUMAN_QUESTION_PENDING'
-    const deletedExact = state.humanWaits.delete(humanActionRef(state.sessionId, reason, data))
-    if (callId === undefined && data.id === undefined) {
-      if (data.humanNeeded === false || data.requiresApproval === false) {
-        state.humanWaits.clear()
-      } else if (!deletedExact) {
-        const expectedWaitReason = type === 'approval/decided' ? 'approval' : 'question'
-        for (const [key, wait] of [...state.humanWaits.entries()]) {
-          if (wait.reason === expectedWaitReason) state.humanWaits.delete(key)
-        }
+  if (type === 'approval/decided') {
+    const deletedExact = typeof data.id === 'string' && data.id.length > 0
+      ? state.humanWaits.delete(humanActionRef(state.sessionId, 'HUMAN_APPROVAL_REQUIRED', data))
+      : false
+    if (!deletedExact && (typeof data.id !== 'string' || data.id.length === 0)) {
+      for (const [key, wait] of [...state.humanWaits.entries()]) {
+        if (wait.reason === 'approval') state.humanWaits.delete(key)
       }
     }
     const remaining = [...state.humanWaits.values()].at(-1)
@@ -499,7 +499,61 @@ function foldOneEvent(state: SessionFoldState, event: SessionEventRecord): void 
     if (state.activeToolCount === 0) state.toolClass = 'unknown'
   }
   if (state.activeToolCount === state.activeTools.size) state.toolClass = toolClassForActiveTools(state.activeTools.values())
-  if (type === 'compaction/start') state.contextCompactions += 1
+  delete state.confirmedAutoCompactionSeq
+  if (type === 'compaction/start') {
+    const compactionId = typeof data.compactionId === 'string' && data.compactionId.length > 0 ? data.compactionId : undefined
+    if (compactionId !== undefined && !state.settledCompactionIds.has(compactionId)) {
+      if (state.compactionStarts.size >= 64) {
+        const oldest = state.compactionStarts.keys().next().value
+        if (oldest !== undefined) state.compactionStarts.delete(oldest)
+      }
+      state.compactionStarts.set(compactionId, { manual: data.turn === null })
+    }
+  } else if (type === 'compaction/end') {
+    const compactionId = typeof data.compactionId === 'string' && data.compactionId.length > 0 ? data.compactionId : undefined
+    const hasError = data.error !== undefined && data.error !== null
+    if (compactionId !== undefined) {
+      const started = state.compactionStarts.get(compactionId)
+      state.compactionStarts.delete(compactionId)
+      if (started !== undefined && !started.manual && data.turn !== null && !hasError && !state.settledCompactionIds.has(compactionId)) {
+        if (state.settledCompactionIds.size >= 128) {
+          const oldest = state.settledCompactionIds.values().next().value
+          if (oldest !== undefined) state.settledCompactionIds.delete(oldest)
+        }
+        state.settledCompactionIds.add(compactionId)
+        state.contextCompactions += 1
+        state.confirmedAutoCompactionSeq = seq ?? -1
+      }
+    }
+  } else if (type === 'compaction/prune') {
+    if (seq !== undefined && !state.prunedSeqs.has(seq)) {
+      if (state.prunedSeqs.size >= 256) {
+        const oldest = state.prunedSeqs.values().next().value
+        if (oldest !== undefined) state.prunedSeqs.delete(oldest)
+      }
+      state.prunedSeqs.add(seq)
+      state.contextPrunes += 1
+    }
+  } else if (type === 'team/task') {
+    // Validate DSH 0.3.0-rc.2 v2 schema strictly without accessing subject/description/ownerName/writeScopes/failure.
+    if (data.version === 2 && typeof data.teamId === 'string' && isRecord(data.task)) {
+      const taskId = typeof data.task.id === 'string' ? data.task.id : undefined
+      const revision = safeInteger(data.task.revision)
+      const status = data.task.status
+      const validStatus = status === 'pending' || status === 'in_progress' || status === 'completed' || status === 'deleted'
+      if (taskId !== undefined && revision !== undefined && validStatus) {
+        const key = `${data.teamId}:${taskId}`
+        const prevRev = state.teamTaskRevisions.get(key) ?? -1
+        if (revision > prevRev) {
+          if (state.teamTaskRevisions.size >= 256) {
+            const oldest = state.teamTaskRevisions.keys().next().value
+            if (oldest !== undefined) state.teamTaskRevisions.delete(oldest)
+          }
+          state.teamTaskRevisions.set(key, revision)
+        }
+      }
+    }
+  }
   if (type === 'turn/end') {
     state.running = false
     state.turnState = 'terminal'
@@ -537,6 +591,8 @@ function toSnapshot(state: SessionFoldState): SessionSnapshot {
     sameToolFailures: state.failures.sameToolFailures,
     ...(state.failures.lastFailedToolName === undefined ? {} : { lastFailedToolName: state.failures.lastFailedToolName }),
     contextCompactions: state.contextCompactions,
+    contextPrunes: state.contextPrunes,
+    ...(state.confirmedAutoCompactionSeq === undefined ? {} : { confirmedAutoCompactionSeq: state.confirmedAutoCompactionSeq }),
     ...(state.lastToolName === undefined ? {} : { lastToolName: state.lastToolName }),
   }
 }
@@ -566,6 +622,11 @@ function foldSessionFromScratch(value: unknown, active: boolean): { fold: Sessio
     humanWaits: new Map(),
     failures: { toolFailures: 0, sameToolFailures: 0 },
     contextCompactions: 0,
+    contextPrunes: 0,
+    compactionStarts: new Map(),
+    settledCompactionIds: new Set(),
+    prunedSeqs: new Set(),
+    teamTaskRevisions: new Map(),
     activeToolCount: 0,
     toolClass: 'unknown',
     activeTools: new Map(),

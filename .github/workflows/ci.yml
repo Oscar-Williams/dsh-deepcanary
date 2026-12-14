@@ -32,6 +32,9 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: git diff --exit-code -- lib
+      - name: Reject untracked files under lib
+        shell: bash
+        run: test -z "$(git ls-files --others --exclude-standard -- lib)"
       - run: npm run verify:docs
       - run: npm run verify:distribution
       - run: npm pack --dry-run
@@ -42,7 +45,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - host: 0.3.0-rc.1
+          - host: 0.3.0-rc.2
             node: 24.22.3
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -65,7 +68,7 @@ jobs:
       - run: npm run connection:host
 
   browser-smoke:
-    name: DSH 0.3.0-rc.1 WebUI smoke
+    name: DSH 0.3.0-rc.2 WebUI smoke
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -78,12 +81,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Install DSH 0.3.0-rc.1 runtime
+      - name: Install DSH 0.3.0-rc.2 runtime
         shell: bash
         run: |
           set -euo pipefail
           npm install --global --no-audit --no-fund pnpm@11.28.5
-          npm install --global --prefix "$RUNNER_TEMP/dsh" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.1
+          npm install --global --prefix "$RUNNER_TEMP/dsh" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.2
           echo "$RUNNER_TEMP/dsh/bin" >> "$GITHUB_PATH"
           export PATH="$RUNNER_TEMP/dsh/bin:$PATH"
           dsh --version

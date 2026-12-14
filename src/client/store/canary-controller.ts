@@ -82,11 +82,37 @@ function randomId(): string {
   return `dc-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`
 }
 
+const MAX_SSE_BUFFER_CHARS = 65_536
+const SSE_FIRST_FRAME_TIMEOUT_MS = 4_000
+const SSE_READ_STALL_TIMEOUT_MS = 8_000
+const STATE_FETCH_TIMEOUT_MS = 8_000
+const MAX_TRACKED_KEYS = 512
+
+function addBounded(set: Set<string>, value: string): void {
+  if (set.has(value)) return
+  if (set.size >= MAX_TRACKED_KEYS) {
+    const oldest = set.values().next().value
+    if (oldest !== undefined) set.delete(oldest)
+  }
+  set.add(value)
+}
+
+function parseRetryAfterMs(headerValue: string | null): number | undefined {
+  if (!headerValue) return undefined
+  const seconds = Number(headerValue.trim())
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(30_000, Math.round(seconds * 1_000))
+  const dateMs = Date.parse(headerValue)
+  if (Number.isFinite(dateMs)) return Math.max(0, Math.min(30_000, dateMs - Date.now()))
+  return undefined
+}
+
 export class CanaryController {
   private state: ClientState
   private readonly listeners = new Set<() => void>()
   private readonly clientInstance = randomId()
   private readonly attemptedNotifications = new Set<string>()
+  private readonly inFlightClaims = new Set<string>()
+  private readonly playedAlertSounds = new Set<string>()
   private readonly playedMilestoneSounds = new Set<string>()
   private readonly activeNotifications = new Map<string, { itemId: string; notification: Notification }>()
   private readonly tabTitleBadge = new TabTitleBadge()
@@ -97,6 +123,10 @@ export class CanaryController {
   private sseAbort: AbortController | undefined
   private sseReconnectTimer: ReturnType<typeof setTimeout> | undefined
   private sseBackoffMs = 1_500
+  private sseEpoch = 0
+  private sseStreamActive = false
+  private refreshAbort: AbortController | undefined
+  private refreshEpoch = 0
   private fetchInFlight = false
   private refreshQueued = false
   private refreshQueuedForce = false
@@ -150,7 +180,9 @@ export class CanaryController {
         this.publishTabPresence()
         if (document.visibilityState === 'visible') {
           void this.refresh(false)
-          if (!this.state.sseConnected) this.restartEventStream()
+          if (this.sseReconnectTimer !== undefined || !this.sseStreamActive) {
+            this.restartEventStream()
+          }
         }
       }
       document.addEventListener('visibilitychange', onVisibility)
@@ -159,11 +191,20 @@ export class CanaryController {
 
     if (typeof window !== 'undefined') {
       const onFocusChange = (): void => { this.publishTabPresence() }
+      const onResumeSignal = (): void => {
+        if (this.disposed) return
+        void this.refresh(true)
+        if (!this.sseStreamActive) this.restartEventStream()
+      }
       window.addEventListener('focus', onFocusChange)
       window.addEventListener('blur', onFocusChange)
+      window.addEventListener('online', onResumeSignal)
+      window.addEventListener('pageshow', onResumeSignal)
       this.cleanups.push(() => {
         window.removeEventListener('focus', onFocusChange)
         window.removeEventListener('blur', onFocusChange)
+        window.removeEventListener('online', onResumeSignal)
+        window.removeEventListener('pageshow', onResumeSignal)
       })
       this.publishTabPresence()
       this.presenceTimer = setInterval(() => {
@@ -180,10 +221,23 @@ export class CanaryController {
 
   dispose(): void {
     this.disposed = true
-    if (this.pollTimer !== undefined) clearTimeout(this.pollTimer)
-    if (this.sseReconnectTimer !== undefined) clearTimeout(this.sseReconnectTimer)
-    if (this.presenceTimer !== undefined) clearInterval(this.presenceTimer)
+    this.sseEpoch += 1
+    this.refreshEpoch += 1
+    this.sseStreamActive = false
+    if (this.pollTimer !== undefined) {
+      clearTimeout(this.pollTimer)
+      this.pollTimer = undefined
+    }
+    if (this.sseReconnectTimer !== undefined) {
+      clearTimeout(this.sseReconnectTimer)
+      this.sseReconnectTimer = undefined
+    }
+    if (this.presenceTimer !== undefined) {
+      clearInterval(this.presenceTimer)
+      this.presenceTimer = undefined
+    }
     this.sseAbort?.abort()
+    this.refreshAbort?.abort()
     this.tabPresence.dispose()
     this.tabTitleBadge.restore()
     for (const cleanup of this.cleanups.splice(0)) {
@@ -348,6 +402,10 @@ export class CanaryController {
       return
     }
     this.fetchInFlight = true
+    const epoch = ++this.refreshEpoch
+    const abort = new AbortController()
+    this.refreshAbort = abort
+    const timeout = setTimeout(() => abort.abort(), STATE_FETCH_TIMEOUT_MS)
     try {
       const headers: Record<string, string> = { accept: 'application/json' }
       if (!force && this.etag) headers['if-none-match'] = this.etag
@@ -355,7 +413,9 @@ export class CanaryController {
         method: 'GET',
         credentials: 'same-origin',
         headers,
+        signal: abort.signal,
       })
+      if (this.disposed || epoch !== this.refreshEpoch) return
       if (response.status === 304) {
         this.patchState({ loading: false, error: undefined })
         return
@@ -366,6 +426,7 @@ export class CanaryController {
       }
       const nextEtag = response.headers.get('etag') ?? undefined
       const snapshot = (await response.json()) as PublicSnapshot
+      if (this.disposed || epoch !== this.refreshEpoch) return
       this.etag = nextEtag
       const selectedStillExists = this.state.selectedId !== undefined && this.allItemsOf(snapshot).some(item => item.id === this.state.selectedId)
       this.patchState({
@@ -381,8 +442,12 @@ export class CanaryController {
       this.maybePlayMilestoneSound(snapshot)
       void this.dispatchNotifications(snapshot)
     } catch {
-      this.patchState({ loading: false, error: 'network-error' })
+      if (!this.disposed && epoch === this.refreshEpoch) {
+        this.patchState({ loading: false, error: 'network-error' })
+      }
     } finally {
+      clearTimeout(timeout)
+      if (this.refreshAbort === abort) this.refreshAbort = undefined
       this.fetchInFlight = false
       if (!this.disposed && this.refreshQueued) {
         const queuedForce = this.refreshQueuedForce
@@ -467,51 +532,104 @@ export class CanaryController {
 
   private connectEventStream(): void {
     if (this.disposed || typeof fetch !== 'function' || typeof ReadableStream === 'undefined') return
+    if (this.sseReconnectTimer !== undefined) {
+      clearTimeout(this.sseReconnectTimer)
+      this.sseReconnectTimer = undefined
+    }
     this.sseAbort?.abort()
     const controller = new AbortController()
     this.sseAbort = controller
+    const epoch = ++this.sseEpoch
+    this.sseStreamActive = true
 
     void (async () => {
-      let endedCleanly = false
+      let sawConnected = false
+      let sawRotate = false
+      let retryAfterMs: number | undefined
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+      let watchdog: ReturnType<typeof setTimeout> | undefined
+      const resetWatchdog = (ms: number): void => {
+        if (watchdog !== undefined) clearTimeout(watchdog)
+        watchdog = setTimeout(() => controller.abort(), ms)
+      }
       try {
+        resetWatchdog(SSE_FIRST_FRAME_TIMEOUT_MS)
         const response = await fetch(`${API_BASE_PATH}/events`, {
           method: 'GET',
           credentials: 'same-origin',
           headers: { accept: 'text/event-stream' },
           signal: controller.signal,
         })
-        if (!response.ok || !response.body) throw new Error(`SSE HTTP ${response.status}`)
-        this.sseBackoffMs = 1_500
-        if (!this.state.sseConnected) this.patchState({ sseConnected: true })
-        const reader = response.body.getReader()
+        if (response.status === 503) {
+          retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'))
+          throw new Error('SSE HTTP 503')
+        }
+        const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
+        if (!response.ok || !response.body || !contentType.includes('text/event-stream')) {
+          throw new Error(`SSE HTTP ${response.status}`)
+        }
+        reader = response.body.getReader()
         const decoder = new TextDecoder()
         let buffer = ''
         for (;;) {
+          resetWatchdog(sawConnected ? SSE_READ_STALL_TIMEOUT_MS : SSE_FIRST_FRAME_TIMEOUT_MS)
           const { done, value } = await reader.read()
-          if (done || this.disposed) {
-            endedCleanly = done && !this.disposed
-            break
-          }
+          if (done || this.disposed || epoch !== this.sseEpoch) break
           buffer += decoder.decode(value, { stream: true })
+          if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+            throw new Error('SSE frame buffer limit exceeded')
+          }
           let match = /\r?\n\r?\n/.exec(buffer)
           while (match !== null) {
             const frame = buffer.slice(0, match.index)
             buffer = buffer.slice(match.index + match[0].length)
-            this.handleSseFrame(frame)
+            const kind = this.handleSseFrame(frame)
+            if (kind === 'connected') {
+              sawConnected = true
+              this.sseBackoffMs = 1_500
+              if (!this.state.sseConnected) {
+                this.patchState({ sseConnected: true })
+                this.rescheduleFallbackPoll()
+              }
+            } else if (kind === 'rotate') {
+              sawRotate = true
+            }
             match = /\r?\n\r?\n/.exec(buffer)
           }
         }
       } catch {
-        // Reconnect below unless disposed.
+        // Reconnect below unless disposed or superseded by a newer epoch.
       } finally {
-        if (!this.disposed && this.sseAbort === controller) {
-          if (endedCleanly) {
-            this.sseReconnectTimer = setTimeout(() => { this.connectEventStream() }, 150)
+        if (watchdog !== undefined) clearTimeout(watchdog)
+        if (reader !== undefined) {
+          try { await reader.cancel() } catch { /* ignore */ }
+          try { reader.releaseLock() } catch { /* ignore */ }
+        }
+        if (epoch === this.sseEpoch) {
+          this.sseStreamActive = false
+        }
+        if (!this.disposed && epoch === this.sseEpoch && this.sseAbort === controller) {
+          const cleanRotation = sawConnected && sawRotate
+          if (cleanRotation) {
+            const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+            const nextDelay = hidden ? 2_000 : 150
+            this.sseReconnectTimer = setTimeout(() => {
+              this.sseReconnectTimer = undefined
+              this.connectEventStream()
+            }, nextDelay)
           } else {
-            this.patchState({ sseConnected: false })
-            const delay = this.sseBackoffMs
+            const wasConnected = this.state.sseConnected
+            if (wasConnected) {
+              this.patchState({ sseConnected: false })
+              this.rescheduleFallbackPoll()
+            }
+            const jitter = 0.75 + Math.random() * 0.5
+            const delay = retryAfterMs ?? Math.round(this.sseBackoffMs * jitter)
             this.sseBackoffMs = Math.min(30_000, this.sseBackoffMs * 2)
-            this.sseReconnectTimer = setTimeout(() => { this.connectEventStream() }, delay)
+            this.sseReconnectTimer = setTimeout(() => {
+              this.sseReconnectTimer = undefined
+              this.connectEventStream()
+            }, delay)
           }
         }
       }
@@ -527,7 +645,7 @@ export class CanaryController {
     this.connectEventStream()
   }
 
-  private handleSseFrame(frame: string): void {
+  private handleSseFrame(frame: string): 'connected' | 'delta' | 'rotate' | 'ignored' {
     const lines = frame.split(/\r?\n/)
     let eventName = 'message'
     let data = ''
@@ -536,13 +654,30 @@ export class CanaryController {
       if (line.startsWith('event:')) eventName = line.slice(6).trim()
       else if (line.startsWith('data:')) data += line.slice(5).trim()
     }
-    if (!data) return
+    if (!data) return 'ignored'
     try {
       const parsed = JSON.parse(data) as { revision?: number }
-      if ((eventName === 'delta' || eventName === 'connected') && typeof parsed.revision === 'number' && parsed.revision !== this.state.snapshot?.revision) {
-        void this.refresh(false)
+      if (eventName === 'rotate') return 'rotate'
+      if ((eventName === 'delta' || eventName === 'connected') && typeof parsed.revision === 'number' && Number.isFinite(parsed.revision)) {
+        const currentRev = this.state.snapshot?.revision
+        if (currentRev === undefined || parsed.revision < currentRev) {
+          this.etag = undefined
+          void this.refresh(true)
+        } else if (parsed.revision !== currentRev) {
+          void this.refresh(false)
+        }
+        return eventName
       }
     } catch { /* ignore malformed frame */ }
+    return 'ignored'
+  }
+
+  private rescheduleFallbackPoll(): void {
+    if (this.pollTimer !== undefined) {
+      clearTimeout(this.pollTimer)
+      this.pollTimer = undefined
+    }
+    this.scheduleFallbackPoll()
   }
 
   private scheduleFallbackPoll(): void {
@@ -575,9 +710,9 @@ export class CanaryController {
     for (const item of snapshot.activity ?? []) {
       if (!item.milestone || item.reasonCode !== 'TASK_COMPLETED') continue
       if (this.playedMilestoneSounds.has(item.id)) continue
-      this.playedMilestoneSounds.add(item.id)
+      addBounded(this.playedMilestoneSounds, item.id)
       const occurred = Date.parse(item.occurredAt)
-      if (Number.isFinite(occurred) && now - occurred <= 30_000) {
+      if (Number.isFinite(occurred) && now - occurred <= 30_000 && this.tabPresence.claimMilestoneChime(item.id)) {
         playSubtleChime('C1')
       }
     }
@@ -637,24 +772,61 @@ export class CanaryController {
       isMainViewSession: (sessionId: string) => this.isMainViewSession(sessionId),
       getPendingInteraction: (sessionId: string) => this.readPendingInteraction(sessionId),
       isFocusedInOtherTab: (sessionId: string) => this.tabPresence.isSessionFocusedElsewhere(sessionId),
+      activeC3CountForSession: (sessionId: string) => snapshot.inbox.filter(
+        candidate => candidate.sessionId === sessionId
+          && (candidate.reasonCode === 'HUMAN_APPROVAL_REQUIRED' || candidate.reasonCode === 'HUMAN_QUESTION_PENDING')
+          && (candidate.status === 'open' || candidate.status === 'seen'),
+      ).length,
     }
     const eligibleItems = snapshot.inbox.filter(item => !shouldSuppressLocalPopup(item, fg))
 
-    for await (const item of claimNotificationBatch(eligibleItems, this.attemptedNotifications, claim)) {
+    // Sound-only fallback when browser popups are unavailable: do not burn popup claim leases without receipt.
+    if (!canPopup) {
+      if (canSound) {
+        for (const item of eligibleItems) {
+          if ((item.action !== 'INTERRUPT' && item.action !== 'ESCALATE') || item.notificationEligible === false) continue
+          if (item.level !== 'C3' && item.level !== 'C2') continue
+          const key = notificationKey(item)
+          if (this.playedAlertSounds.has(key)) continue
+          addBounded(this.playedAlertSounds, key)
+          playSubtleChime(item.level)
+        }
+      }
+      return
+    }
+
+    // Serialize per notificationKey BEFORE awaiting claim to eliminate concurrent duplicate-grant races.
+    const guardedClaim = async (item: PublicInboxItem): Promise<NotificationClaim> => {
       const key = notificationKey(item)
-      this.attemptedNotifications.add(key)
-      if (canSound && (item.level === 'C3' || item.level === 'C2')) {
+      if (this.inFlightClaims.has(key) || this.attemptedNotifications.has(key)) return 'already-claimed'
+      this.inFlightClaims.add(key)
+      try {
+        return await claim(item)
+      } finally {
+        this.inFlightClaims.delete(key)
+      }
+    }
+
+    for await (const item of claimNotificationBatch(eligibleItems, this.attemptedNotifications, guardedClaim)) {
+      if (this.disposed) break
+      const key = notificationKey(item)
+      addBounded(this.attemptedNotifications, key)
+      // Re-verify latest generation after async claim to avoid firing stale generations.
+      const latestItem = this.findItem(item.id)
+      if (latestItem !== undefined && (notificationKey(latestItem) !== key || (latestItem.status !== 'open' && latestItem.status !== 'seen'))) {
+        continue
+      }
+      if (canSound && (item.level === 'C3' || item.level === 'C2') && !this.playedAlertSounds.has(key)) {
+        addBounded(this.playedAlertSounds, key)
         playSubtleChime(item.level)
       }
-      if (!canPopup) continue
       const attemptId = await sha256Hex16(`${this.clientInstance}:${key}:${Date.now()}`)
+      if (this.disposed) break
       const titleKey = `notification.title.${item.reasonCode}`
       const title = (this.state.locale === 'zh' ? zh : en)[titleKey as LocaleKey] ?? `DeepCanary · ${item.level}`
-      const sessionMeta = item.sessionId ? this.state.sessionMeta[item.sessionId] : undefined
-      const wsLabel = item.workspaceLabel ?? sessionMeta?.workspaceLabel
-      const wsPart = wsLabel ? `[${wsLabel}] ` : ''
-      const titlePart = sessionMeta?.title ? `${sessionMeta.title} · ` : ''
-      const bodyText = `${wsPart}${titlePart}${this.formatReason(item)}`
+      // Privacy rule: OS notification body uses localized reason + non-prose short ref only (never raw session title prose or directory names).
+      const shortRef = item.sessionId ? `#${item.sessionId.slice(0, 8)} · ` : ''
+      const bodyText = `${shortRef}${this.formatReason(item)}`
       const tag = `dsh-deepcanary:${key}`
       const [notificationRef, tagRef, bodyFingerprint] = await Promise.all([
         sha256Hex16(`${key}:notification`),

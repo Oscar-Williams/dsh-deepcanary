@@ -218,7 +218,7 @@ export const en: Record<LocaleKey, string> = {
   'settings.webhookSecret': 'Optional HMAC-SHA256 signing secret',
   'settings.webhookDelay': 'Delay in minutes before escalating unhandled alerts, 0 sends immediately',
   'settings.webhookSecondDelay': 'Stage-2 reminder delay in minutes (0 disables, max 2 stages)',
-  'settings.webhookIncludeWorkspace': 'Include safe workspace basename/alias in webhook metadata (never full paths)',
+  'settings.webhookIncludeWorkspace': 'Include explicitly configured workspace alias in webhook metadata (never raw paths or directory names)',
   'settings.webhookLevels': 'Escalation scope',
   'settings.webhookLevelsC3': 'C3 blocking waits only',
   'settings.webhookLevelsC2': 'C3 blocking waits and C2 issues',

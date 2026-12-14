@@ -207,7 +207,7 @@ describe('0.2.0-rc.1 features and bug fixes', () => {
       sessionId: 'secret-session-id-never-in-webhook',
     }
 
-    dispatcher.schedule(current.id, cfg, 120_000, () => current, ok => { results.push(ok) })
+    dispatcher.schedule(current.id, 120_000, () => ({ config: cfg, item: current, escalationStage: 1, targetVersion: 'v1' }), ok => { results.push(ok) })
     expect(dispatcher.status(cfg).pendingEscalations).toBe(1)
 
     // Acknowledge before timer fires -> cancel escalation
@@ -217,7 +217,7 @@ describe('0.2.0-rc.1 features and bug fixes', () => {
     expect(calls).toHaveLength(0)
 
     // Schedule again and let timer fire while still open
-    dispatcher.schedule(current.id, cfg, 120_000, () => current, ok => { results.push(ok) })
+    dispatcher.schedule(current.id, 120_000, () => ({ config: cfg, item: current, escalationStage: 1, targetVersion: 'v1' }), ok => { results.push(ok) })
     await vi.advanceTimersByTimeAsync(125_000)
     expect(calls).toHaveLength(1)
     expect(results).toEqual([true])

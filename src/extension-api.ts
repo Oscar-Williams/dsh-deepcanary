@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { AttentionVerdict, CanarySignal, PublicSnapshot, ReasonCode, RuntimeStatus } from './types.js'
+import type { AttentionAction, AttentionLevel, CanarySignal, PublicSnapshot, ReasonCode, RuntimeStatus } from './types.js'
 import { PLUGIN_VERSION } from './protocol.js'
-import { sanitizeWorkspaceLabel } from './config.js'
 
 const ALLOWED_EXTERNAL_REASONS = new Set<ReasonCode>([
   'HOST_SUSPECTED_STALL',
@@ -16,25 +15,51 @@ const ALLOWED_EXTERNAL_REASONS = new Set<ReasonCode>([
   'TASK_FAILED',
   'TASK_ABORTED',
   'COMPLETION_SUSPICIOUS',
-  'HOST_STALL_RECOVERED',
 ])
 
-const SENSITIVE_PATTERN = /prompt|transcript|assistant\/(?:message|output)|user\/(?:message|prompt)|tool\s*(?:argument|input|payload)|api[-_ ]?key|access[-_ ]?token|bearer|password|secret|credential|authorization|private\s+key|```/i
+const CLOSED_EXTERNAL_SUMMARIES: Readonly<Partial<Record<ReasonCode, string>>> = {
+  HOST_SUSPECTED_STALL: 'An external plugin reported a derived stall condition.',
+  TOOL_FAILURE_LOOP: 'An external plugin reported repeated tool failures.',
+  TOOL_SPIN_LOOP: 'An external plugin reported a repetitive tool pattern.',
+  COMPACTION_CHURN: 'An external plugin reported repeated context compactions.',
+  NO_MEANINGFUL_PROGRESS: 'An external plugin reported no meaningful progress.',
+  SUBAGENT_PRESSURE: 'An external plugin reported elevated subagent activity.',
+  CONTEXT_PRESSURE: 'An external plugin reported elevated context pressure.',
+  COMPACTION_OCCURRED: 'An external plugin reported a context compaction.',
+  TASK_COMPLETED: 'An external plugin reported task completion.',
+  TASK_FAILED: 'An external plugin reported a task failure.',
+  TASK_ABORTED: 'An external plugin reported a task abort.',
+  COMPLETION_SUSPICIOUS: 'An external plugin reported completion with unresolved checks.',
+}
+
+export type ExternalToolCategory = 'shell' | 'filesystem' | 'network' | 'browser' | 'mcp' | 'subagent' | 'other'
+const ALLOWED_TOOL_CATEGORIES = new Set<ExternalToolCategory>(['shell', 'filesystem', 'network', 'browser', 'mcp', 'subagent', 'other'])
 const SAFE_PLUGIN_NAME = /^[a-z0-9@._/-]{2,64}$/i
+const SAFE_OPAQUE_ID = /^[A-Za-z0-9._:@/-]{1,128}$/
+const SENSITIVE_PATTERN = /prompt|transcript|assistant\/(?:message|output)|user\/(?:message|prompt)|tool\s*(?:argument|input|payload)|api[-_ ]?key|access[-_ ]?token|bearer|password|secret|credential|authorization|private\s+key|```/i
 
 export interface ExternalSignalInput {
   readonly sourcePlugin: string
   readonly kind: ReasonCode
-  readonly summary: string
+  /** Optional legacy caller field; ignored for storage/output to enforce zero-prose privacy. */
+  readonly summary?: string
   readonly sessionId?: string
-  readonly workspaceLabel?: string
-  readonly toolName?: string
+  /** Optional closed tool category; free-form tool names are never echoed from external callers. */
+  readonly toolCategory?: ExternalToolCategory
   readonly dedupeKey?: string
+}
+
+export interface ExternalReportReceipt {
+  readonly eventId: string
+  readonly level: AttentionLevel
+  readonly action: AttentionAction
+  readonly reasonCode: ReasonCode
+  readonly policyVersion: string
 }
 
 export interface DeepCanaryExtensionApi {
   readonly version: string
-  reportSignal(input: ExternalSignalInput): Promise<AttentionVerdict | undefined>
+  reportSignal(input: ExternalSignalInput): Promise<ExternalReportReceipt | undefined>
   getSnapshot(): PublicSnapshot
   getStatus(): RuntimeStatus
   subscribe(listener: (delta: { revision: number; reason: string }) => void): () => void
@@ -53,7 +78,8 @@ function shortHash(value: string): string {
 /**
  * Validate and normalize an external plugin signal under strict privacy & authority boundaries:
  * - Authority is strictly capped at `derived` (external plugins can NEVER forge C3).
- * - Rejects sensitive content patterns, raw prompts, credentials, or disallowed reason codes.
+ * - External plugins can NEVER emit recovery signals (e.g. HOST_STALL_RECOVERED).
+ * - Zero free prose: summary and evidence text are ALWAYS generated from closed internal enums.
  */
 export function buildExternalCanarySignal(input: ExternalSignalInput, now = Date.now()): CanarySignal {
   if (!input || typeof input !== 'object') throw new TypeError('external signal must be an object')
@@ -63,23 +89,31 @@ export function buildExternalCanarySignal(input: ExternalSignalInput, now = Date
   if (!ALLOWED_EXTERNAL_REASONS.has(input.kind)) {
     throw new TypeError(`unsupported external reasonCode: ${String(input.kind)}`)
   }
-  const summary = typeof input.summary === 'string'
-    ? input.summary.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180)
-    : ''
-  if (!summary || SENSITIVE_PATTERN.test(summary)) {
+  if (typeof input.summary === 'string' && SENSITIVE_PATTERN.test(input.summary)) {
     throw new TypeError('external signal summary must be concise and metadata-only')
   }
   const sourcePlugin = input.sourcePlugin.trim()
-  const sessionId = typeof input.sessionId === 'string' && input.sessionId.trim().length > 0
-    ? input.sessionId.trim().slice(0, 128)
+  let sessionId: string | undefined
+  if (input.sessionId !== undefined) {
+    if (typeof input.sessionId !== 'string' || !SAFE_OPAQUE_ID.test(input.sessionId.trim())) {
+      throw new TypeError('external sessionId must be a valid opaque session identifier')
+    }
+    sessionId = input.sessionId.trim()
+  }
+  let toolCategory: ExternalToolCategory | undefined
+  if (input.toolCategory !== undefined) {
+    if (!ALLOWED_TOOL_CATEGORIES.has(input.toolCategory)) {
+      throw new TypeError('external toolCategory must be a supported closed category')
+    }
+    toolCategory = input.toolCategory
+  }
+  const safeDedupeSuffix = typeof input.dedupeKey === 'string' && SAFE_OPAQUE_ID.test(input.dedupeKey.trim())
+    ? shortHash(input.dedupeKey.trim())
     : undefined
-  const workspaceLabel = sanitizeWorkspaceLabel(input.workspaceLabel)
-  const toolName = typeof input.toolName === 'string'
-    ? input.toolName.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 64)
-    : undefined
-  const dedupeKey = typeof input.dedupeKey === 'string' && input.dedupeKey.trim().length > 0
-    ? `ext:${sourcePlugin}:${input.dedupeKey.trim().slice(0, 96)}`
-    : `ext:${sourcePlugin}:${input.kind}:${sessionId ?? 'global'}`
+  const dedupeKey = safeDedupeSuffix
+    ? `ext:${sourcePlugin}:${safeDedupeSuffix}`
+    : `ext:${sourcePlugin}:${input.kind}:${sessionId ? shortHash(sessionId) : 'global'}`
+  const summary = CLOSED_EXTERNAL_SUMMARIES[input.kind] ?? 'An external plugin reported a structured metadata signal.'
   return {
     schemaVersion: 1,
     id: `ext-${shortHash(`${sourcePlugin}:${input.kind}:${sessionId ?? 'global'}:${now}`)}`,
@@ -95,35 +129,52 @@ export function buildExternalCanarySignal(input: ExternalSignalInput, now = Date
       summary,
     }],
     dedupeKey,
+    bundleKey: `ext:${sourcePlugin}:${input.kind}:${sessionId ?? 'global'}`,
     data: {
       externalSource: sourcePlugin,
-      ...(workspaceLabel ? { workspaceLabel } : {}),
-      ...(toolName ? { toolName } : {}),
+      ...(toolCategory ? { toolName: toolCategory } : {}),
     },
   }
 }
 
 export function createExtensionApi(service: {
-  ingest(signal: CanarySignal): Promise<AttentionVerdict | undefined>
+  ingest(signal: CanarySignal): Promise<{ eventId: string; level: AttentionLevel; action: AttentionAction; reasonCode: ReasonCode; policyVersion: string } | undefined>
+  hasKnownSession?(sessionId: string): boolean
   snapshot(): PublicSnapshot
   status(): RuntimeStatus
   events: { subscribe(listener: (delta: { revision: number; reason: string }) => void): () => void }
 }): DeepCanaryExtensionApi {
   return {
     version: PLUGIN_VERSION,
-    async reportSignal(input: ExternalSignalInput): Promise<AttentionVerdict | undefined> {
+    async reportSignal(input: ExternalSignalInput): Promise<ExternalReportReceipt | undefined> {
       const signal = buildExternalCanarySignal(input)
-      return service.ingest(signal)
+      if (signal.sessionId !== undefined && typeof service.hasKnownSession === 'function' && !service.hasKnownSession(signal.sessionId)) {
+        throw new TypeError('external sessionId does not match a known session')
+      }
+      const verdict = await service.ingest(signal)
+      if (!verdict) return undefined
+      return {
+        eventId: verdict.eventId,
+        level: verdict.level,
+        action: verdict.action,
+        reasonCode: verdict.reasonCode,
+        policyVersion: verdict.policyVersion,
+      }
     },
     getSnapshot(): PublicSnapshot {
-      return service.snapshot()
+      return structuredClone(service.snapshot())
     },
     getStatus(): RuntimeStatus {
-      return service.status()
+      return structuredClone(service.status())
     },
     subscribe(listener: (delta: { revision: number; reason: string }) => void): () => void {
+      if (typeof listener !== 'function') throw new TypeError('subscribe listener must be a function')
       return service.events.subscribe(delta => {
-        listener({ revision: delta.revision, reason: delta.reason })
+        try {
+          listener({ revision: delta.revision, reason: delta.reason })
+        } catch {
+          /* isolate throwing third-party subscriber */
+        }
       })
     },
   }

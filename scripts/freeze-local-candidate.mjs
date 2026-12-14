@@ -9,11 +9,10 @@ const root = process.cwd()
 const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 const version = process.argv[2] ?? manifest.version
 if (version !== manifest.version) throw new Error(`Version mismatch: expected ${manifest.version}, got ${version}`)
-const allowDirty = process.argv.includes('--allow-uncommitted')
 const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true }).trim()
-if (!allowDirty) {
-  if (git(['status', '--porcelain', '--untracked-files=no'])) throw new Error('Commit the reviewed source and synchronized lib before freezing')
-  if (git(['ls-files', '--others', '--exclude-standard', '--', 'src', 'test', 'lib'])) throw new Error('Candidate source contains untracked implementation files')
+if (git(['status', '--porcelain', '--untracked-files=no'])) throw new Error('Commit the reviewed source and synchronized lib before freezing')
+if (git(['ls-files', '--others', '--exclude-standard', '--', 'src', 'test', 'lib', 'docs', 'assets', 'scripts'])) {
+  throw new Error('Candidate source contains untracked implementation or package files')
 }
 const verified = await preparePack(root, { requireVerified: true })
 const directory = path.join(root, 'output/releases', version)

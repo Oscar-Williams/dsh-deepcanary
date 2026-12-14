@@ -59,7 +59,46 @@ function normalizeWorkspacePolicies(raw: unknown): Record<string, WorkspacePolic
   return out
 }
 
-/** Allow HTTPS endpoints globally and loopback HTTP endpoints for local verification. */
+function isLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase()
+  return lower === '127.0.0.1' || lower === 'localhost' || lower === '[::1]' || lower === '::1'
+}
+
+function isBlockedPrivateHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (lower === '0.0.0.0' || lower === '::' || lower.endsWith('.local') || lower.endsWith('.internal') || lower.endsWith('.localhost')) {
+    return true
+  }
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower)
+  if (ipv4) {
+    const a = Number(ipv4[1])
+    const b = Number(ipv4[2])
+    if (a === 10 || a === 0 || a === 127) return true
+    if (a === 169 && b === 254) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 192 && b === 168) return true
+    if (a === 100 && b >= 64 && b <= 127) return true
+    return false
+  }
+  if (lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('::ffff:')) {
+    return true
+  }
+  return false
+}
+
+/** Return an origin-only masked display target (never exposing secret path tokens or query strings). */
+export function maskWebhookTarget(value: string): string | undefined {
+  const trimmed = value.trim()
+  if (!trimmed) return undefined
+  try {
+    const parsed = new URL(trimmed)
+    return `${parsed.protocol}//${parsed.host}/…`
+  } catch {
+    return undefined
+  }
+}
+
+/** Allow public HTTPS endpoints globally and explicit loopback HTTP/HTTPS endpoints for local verification. */
 export function validateWebhookUrl(value: string): string {
   const trimmed = value.trim()
   if (trimmed === '') return ''
@@ -70,11 +109,17 @@ export function validateWebhookUrl(value: string): string {
     throw new TypeError('webhook.url must be a valid URL')
   }
   if (parsed.username || parsed.password) throw new TypeError('webhook.url must not embed credentials')
-  if (parsed.protocol === 'https:') return parsed.toString()
-  if (parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]')) {
-    return parsed.toString()
+  if (isLoopbackHost(parsed.hostname)) {
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.toString()
+    throw new TypeError('webhook.url must use https:// (or loopback http:// for local testing)')
   }
-  throw new TypeError('webhook.url must use https:// (or loopback http:// for local testing)')
+  if (parsed.protocol !== 'https:') {
+    throw new TypeError('webhook.url must use https:// (or loopback http:// for local testing)')
+  }
+  if (isBlockedPrivateHost(parsed.hostname)) {
+    throw new TypeError('webhook.url must target a public HTTPS host (or explicit loopback for local testing)')
+  }
+  return parsed.toString()
 }
 
 export const Config = Schema.object({

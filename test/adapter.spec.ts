@@ -54,17 +54,17 @@ describe('DSH adapter boundary', () => {
   })
 
   it('matches concurrent results by Session v2 message.source.callId without reading content', async () => {
-    const events = [
+    const events: Array<{ type: string; seq: number; time: number; data: Record<string, unknown> }> = [
       { type: 'turn/start', seq: 0, time: 1, data: {} },
-      { type: 'tool/call', seq: 1, time: 2, data: { name: 'ask_user_question', callId: 'question-1' } },
+      { type: 'approval/asked', seq: 1, time: 2, data: { id: 'appr-1', toolName: 'bash' } },
       { type: 'tool/call', seq: 2, time: 3, data: { name: 'read_file', callId: 'read-1' } },
       { type: 'tool/result', seq: 3, time: 4, data: { message: { source: { kind: 'tool', callId: 'read-1' } } } },
     ]
     const session = { id: 'concurrent-tools', snapshotEvents: () => events }
     const adapter = new ContextDshAdapter({ sessions: { list: () => [session] } } as never)
     await adapter.start()
-    expect(await adapter.getSessionSnapshot(session.id)).toMatchObject({ activeToolCount: 1, waitingForHuman: true })
-    events.push({ type: 'tool/result', seq: 4, time: 5, data: { message: { source: { kind: 'tool', callId: 'question-1' } } } })
+    expect(await adapter.getSessionSnapshot(session.id)).toMatchObject({ activeToolCount: 0, waitingForHuman: true })
+    events.push({ type: 'approval/decided', seq: 4, time: 5, data: { id: 'appr-1', outcome: 'allowed-once' } })
     await adapter.reconcile()
     expect(await adapter.getSessionSnapshot(session.id)).toMatchObject({ activeToolCount: 0, waitingForHuman: false })
   })

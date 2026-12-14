@@ -1,7 +1,7 @@
-/** Lightweight SSE pub/sub hub pushing revision deltas without polling delay. */
+/** Bounded SSE pub/sub hub pushing revision deltas without polling delay. */
 
 export interface DeltaEvent {
-  type: 'delta' | 'connected'
+  type: 'delta' | 'connected' | 'rotate'
   revision: number
   reason: string
   at: string
@@ -9,40 +9,61 @@ export interface DeltaEvent {
 
 type Subscriber = (event: DeltaEvent) => void
 
+interface SubscriberEntry {
+  listener: Subscriber
+  close?: () => void
+}
+
 export class CanaryEventBus {
-  private readonly subscribers = new Set<Subscriber>()
+  private readonly entries = new Set<SubscriberEntry>()
   private readonly maxSubscribers = 64
 
-  subscribe(listener: Subscriber): () => void {
-    if (this.subscribers.size >= this.maxSubscribers) {
-      const oldest = this.subscribers.values().next().value
-      if (oldest !== undefined) this.subscribers.delete(oldest)
+  subscribe(listener: Subscriber, onClose?: () => void): () => void {
+    if (this.entries.size >= this.maxSubscribers) {
+      const oldest = this.entries.values().next().value
+      if (oldest !== undefined) {
+        this.entries.delete(oldest)
+        try { oldest.close?.() } catch { /* ignore close error */ }
+      }
     }
-    this.subscribers.add(listener)
-    return () => { this.subscribers.delete(listener) }
+    const entry: SubscriberEntry = onClose ? { listener, close: onClose } : { listener }
+    this.entries.add(entry)
+    return () => { this.entries.delete(entry) }
   }
 
   publish(revision: number, reason: string): void {
-    if (this.subscribers.size === 0) return
+    if (this.entries.size === 0) return
     const event: DeltaEvent = { type: 'delta', revision, reason, at: new Date().toISOString() }
-    for (const listener of [...this.subscribers]) {
-      try { listener(event) } catch { this.subscribers.delete(listener) }
+    for (const entry of [...this.entries]) {
+      try {
+        entry.listener(event)
+      } catch {
+        this.entries.delete(entry)
+        try { entry.close?.() } catch { /* ignore */ }
+      }
     }
   }
 
   clear(): void {
-    this.subscribers.clear()
+    const active = [...this.entries]
+    this.entries.clear()
+    for (const entry of active) {
+      try { entry.close?.() } catch { /* ignore */ }
+    }
   }
 
   size(): number {
-    return this.subscribers.size
+    return this.entries.size
   }
 }
 
+const MAX_BACKPRESSURE_DROPS = 16
+
 /**
  * Build an SSE Response stream bound to the request abort signal with bounded lifetime.
- * Rotating each stream cleanly within `maxLifetimeMs` (default 5s) guarantees DSH Desktop's
- * 10s `update-tasks` request-drain lock completes instead of timing out on an unbounded HTTP stream.
+ * Rotating each stream cleanly within `maxLifetimeMs` (default 5s) keeps each request
+ * well inside DSH Desktop's 10s `update-tasks` request-drain lock window while guaranteeing
+ * deterministic cleanup on close, cancel, abort, backpressure stall, or service disposal.
  */
 export function createEventStreamResponse(
   bus: CanaryEventBus,
@@ -55,9 +76,14 @@ export function createEventStreamResponse(
   let unsubscribe: (() => void) | undefined
   let heartbeat: ReturnType<typeof setInterval> | undefined
   let lifetimeTimer: ReturnType<typeof setTimeout> | undefined
+  let streamController: ReadableStreamDefaultController<Uint8Array> | undefined
+  let abortHandler: (() => void) | undefined
   let closed = false
+  let latestRevision = initialRevision
+  let coalescedDelta: DeltaEvent | undefined
+  let backpressureDrops = 0
 
-  const cleanup = (): void => {
+  const cleanup = (closeController: boolean): void => {
     if (closed) return
     closed = true
     unsubscribe?.()
@@ -70,17 +96,46 @@ export function createEventStreamResponse(
       clearTimeout(lifetimeTimer)
       lifetimeTimer = undefined
     }
+    if (signal !== undefined && abortHandler !== undefined) {
+      try { signal.removeEventListener('abort', abortHandler) } catch { /* ignore */ }
+      abortHandler = undefined
+    }
+    coalescedDelta = undefined
+    if (closeController && streamController !== undefined) {
+      const ctrl = streamController
+      streamController = undefined
+      try { ctrl.close() } catch { /* already closed */ }
+    } else {
+      streamController = undefined
+    }
+  }
+
+  const enqueueText = (chunk: string): boolean => {
+    if (closed || streamController === undefined) return false
+    try {
+      streamController.enqueue(encoder.encode(chunk))
+      return true
+    } catch {
+      cleanup(false)
+      return false
+    }
+  }
+
+  const flushCoalesced = (): void => {
+    if (closed || streamController === undefined || coalescedDelta === undefined) return
+    if (streamController.desiredSize !== null && streamController.desiredSize <= 0) return
+    const next = coalescedDelta
+    coalescedDelta = undefined
+    backpressureDrops = 0
+    enqueueText(`event: delta\ndata: ${JSON.stringify(next)}\n\n`)
   }
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const send = (chunk: string): void => {
-        if (closed) return
-        try {
-          controller.enqueue(encoder.encode(chunk))
-        } catch {
-          cleanup()
-        }
+      streamController = controller
+      if (signal?.aborted) {
+        cleanup(true)
+        return
       }
       const initial: DeltaEvent = {
         type: 'connected',
@@ -88,41 +143,63 @@ export function createEventStreamResponse(
         reason: 'connected',
         at: new Date().toISOString(),
       }
-      send(`event: connected\ndata: ${JSON.stringify(initial)}\n\n`)
-      unsubscribe = bus.subscribe(event => {
-        send(`event: delta\ndata: ${JSON.stringify(event)}\n\n`)
-      })
+      enqueueText(`event: connected\ndata: ${JSON.stringify(initial)}\n\n`)
+
+      unsubscribe = bus.subscribe(
+        event => {
+          if (closed || streamController === undefined) return
+          latestRevision = Math.max(latestRevision, event.revision)
+          if (streamController.desiredSize !== null && streamController.desiredSize <= 0) {
+            coalescedDelta = event
+            backpressureDrops += 1
+            if (backpressureDrops >= MAX_BACKPRESSURE_DROPS) {
+              cleanup(true)
+            }
+            return
+          }
+          coalescedDelta = undefined
+          backpressureDrops = 0
+          enqueueText(`event: delta\ndata: ${JSON.stringify(event)}\n\n`)
+        },
+        () => cleanup(true),
+      )
+
       if (heartbeatMs > 0 && (maxLifetimeMs <= 0 || heartbeatMs < maxLifetimeMs)) {
         heartbeat = setInterval(() => {
-          send(': keep-alive\n\n')
+          if (closed || streamController === undefined) return
+          if (streamController.desiredSize !== null && streamController.desiredSize <= 0) return
+          enqueueText(': keep-alive\n\n')
         }, heartbeatMs)
         heartbeat.unref?.()
       }
+
       if (maxLifetimeMs > 0) {
         lifetimeTimer = setTimeout(() => {
-          send(': rotate\n\n')
-          cleanup()
-          try { controller.close() } catch { /* already closed */ }
+          if (closed) return
+          const rotate: DeltaEvent = {
+            type: 'rotate',
+            revision: latestRevision,
+            reason: 'rotate',
+            at: new Date().toISOString(),
+          }
+          enqueueText(`event: rotate\ndata: ${JSON.stringify(rotate)}\n\n`)
+          cleanup(true)
         }, maxLifetimeMs)
         lifetimeTimer.unref?.()
       }
 
       if (signal !== undefined) {
-        if (signal.aborted) {
-          cleanup()
-          try { controller.close() } catch { /* already closed */ }
-        } else {
-          signal.addEventListener('abort', () => {
-            cleanup()
-            try { controller.close() } catch { /* already closed */ }
-          }, { once: true })
-        }
+        abortHandler = () => cleanup(true)
+        signal.addEventListener('abort', abortHandler, { once: true })
       }
     },
-    cancel() {
-      cleanup()
+    pull() {
+      flushCoalesced()
     },
-  })
+    cancel() {
+      cleanup(false)
+    },
+  }, { highWaterMark: 16 })
 
   return new Response(stream, {
     status: 200,

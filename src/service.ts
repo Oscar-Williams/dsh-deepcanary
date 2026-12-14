@@ -8,7 +8,7 @@ import { isProtectedItem, retainInboxItems } from './core/inbox-retention.js'
 import { MAX_NOTIFICATION_GENERATION, notificationCondition, notificationGeneration, notificationKey, reminderVerdict } from './core/reminders.js'
 import { applyDeliveryPolicy, mergeBundleTrace, withRecoveryTrace } from './core/policy.js'
 import { isQuietHoursAt } from './core/time.js'
-import { normalizeConfig, sanitizeConfigPatch, sanitizeWorkspaceLabel } from './config.js'
+import { maskWebhookTarget, normalizeConfig, sanitizeConfigPatch, sanitizeWorkspaceLabel } from './config.js'
 import type { DeepCanaryConfigInput, DeepCanaryRuntimeConfig } from './config.js'
 import { CompactionChurnTracker, ToolSpinTracker } from './core/loop-detector.js'
 import { resolveStateIdentity, claimStateDirectory, claimStateWriter } from './state-identity.js'
@@ -72,6 +72,7 @@ import { SUPPRESSIBLE_REASON_CODES } from './types.js'
 
 const DEFAULT_MUTE_MINUTES = 60
 const ORPHAN_GRACE_MS = 30_000
+const MAX_EXTERNAL_ITEMS_PER_SOURCE = 20
 
 interface LiveSession {
   id: string
@@ -92,6 +93,8 @@ interface LiveSession {
   toolClass: ToolClass
   stalled: boolean
   waitingForHuman: boolean
+  activeHumanWaits: Set<string>
+  activeOpenQuestionRefs: Set<string>
   contextCompactions: number
   lastToolName?: string
   sameToolFailures: number
@@ -147,13 +150,6 @@ function idOf(value: unknown): string | undefined {
 
 function nowIso(): string {
   return new Date().toISOString()
-}
-
-function safeFeedbackNote(note: string | undefined): string | undefined {
-  if (!note) return undefined
-  const normalized = note.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
-  if (!normalized || sensitiveSummaryPattern.test(normalized)) return undefined
-  return normalized
 }
 
 function isActiveInboxStatus(status: InboxItem['status']): boolean {
@@ -327,7 +323,7 @@ export class DeepCanaryService {
           this.onAgentError(record)
           const signal = signalFromAgentError(record)
           if (signal.task && live) signal.task.executionGeneration = hashMetadata(`execution:${live.id}:${live.executionStartSeq ?? live.startedAt}`)
-          void this.ingest(signal)
+          void this.ingest(signal).catch(() => { this.logger.warn?.(`${PLUGIN_NAME}: agent-error-ingest-failed`) })
         } catch { /* isolate Cordis 4.2 listener */ }
       })
     })
@@ -497,11 +493,20 @@ export class DeepCanaryService {
     this.registeredTools = [...names]
   }
 
+  hasKnownSession(sessionId: string): boolean {
+    if (this.sessions.has(sessionId)) return true
+    return this.items.some(item => item.sessionId === sessionId)
+  }
+
   async ingest(signal: CanarySignal): Promise<InboxItem | undefined> {
     await this.ready
     if (this.disposed || signal.schemaVersion !== 1) return undefined
     const now = Number.isFinite(Date.parse(signal.occurredAt)) ? Date.parse(signal.occurredAt) : Date.now()
     this.normalizeLifecycle(now)
+    if (signal.source === 'external') {
+      if (signal.kind === 'HOST_STALL_RECOVERED') return undefined
+      if (signal.sessionId !== undefined && !this.hasKnownSession(signal.sessionId)) return undefined
+    }
     let verdict = this.safeVerdict(judgeSignal(signal))
     if (verdict.level === 'C0') return undefined
     if (verdict.level === 'C1' && this.suppressedReasons.has(verdict.reasonCode as SuppressibleReasonCode)) return undefined
@@ -517,6 +522,14 @@ export class DeepCanaryService {
       return recovered
     }
 
+    const externalSource = signal.source === 'external' && typeof signal.data.externalSource === 'string'
+      ? signal.data.externalSource
+      : undefined
+    if (externalSource !== undefined) {
+      const existingFromSource = this.items.filter(item => item.externalSource === externalSource && isActiveInboxStatus(item.status)).length
+      if (existingFromSource >= MAX_EXTERNAL_ITEMS_PER_SOURCE) return undefined
+    }
+
     const bundleKey = signal.bundleKey ? hashMetadata(signal.bundleKey) : undefined
     const candidate = bundleKey ? this.findBundle(bundleKey, now) : undefined
     const ordinaryChildSummary = signal.kind === 'TASK_COMPLETED' && signal.data.childCompletion === true
@@ -530,6 +543,7 @@ export class DeepCanaryService {
     const existing = !ordinaryChildSummary && !subagentIssueRollup && candidate?.task !== undefined && signal.task !== undefined
       && candidate.task.executionGeneration !== signal.task.executionGeneration ? undefined : candidate
     if (existing) {
+      if (externalSource !== undefined && existing.externalSource !== externalSource) return undefined
       const escalates = levelValue[verdict.level] > levelValue[existing.level]
       const bundledVerdict = escalates
         ? this.applyPolicy(verdict, now, existing.action === 'INTERRUPT')
@@ -554,14 +568,14 @@ export class DeepCanaryService {
       return undefined
     }
 
-    const rawWorkspaceLabel = typeof signal.data.workspaceLabel === 'string'
+    const rawWorkspaceKey = typeof signal.data.workspaceLabel === 'string'
       ? sanitizeWorkspaceLabel(signal.data.workspaceLabel)
       : (signal.sessionId ? sanitizeWorkspaceLabel(this.sessions.get(signal.sessionId)?.cwd) : undefined)
     const parentSessionId = typeof signal.data.parentSessionId === 'string' && signal.data.parentSessionId.length > 0
       ? signal.data.parentSessionId
       : (signal.sessionId ? this.sessions.get(signal.sessionId)?.parentSessionId : undefined)
-    const wsPolicy = rawWorkspaceLabel ? this.config.workspacePolicies[rawWorkspaceLabel] : undefined
-    const effectiveWorkspaceLabel = wsPolicy?.alias ?? rawWorkspaceLabel
+    const wsPolicy = rawWorkspaceKey ? this.config.workspacePolicies[rawWorkspaceKey] : undefined
+    const effectiveWorkspaceLabel = wsPolicy?.alias ?? rawWorkspaceKey
     const isMilestone = signal.data.milestone === true
 
     verdict = this.applyPolicy(verdict, now)
@@ -572,7 +586,7 @@ export class DeepCanaryService {
         ...(verdict.decisionTrace ? {
           decisionTrace: {
             ...verdict.decisionTrace,
-            appliedScopes: [...verdict.decisionTrace.appliedScopes, `workspace:${rawWorkspaceLabel}:quiet`],
+            appliedScopes: [...verdict.decisionTrace.appliedScopes, `workspace:${rawWorkspaceKey}:quiet`],
             suppressedBy: [...verdict.decisionTrace.suppressedBy, 'workspace-policy-quiet'],
             finalAction: 'INBOX',
           },
@@ -587,10 +601,13 @@ export class DeepCanaryService {
       ...(signal.sessionId ? { sessionId: signal.sessionId } : {}),
       ...(parentSessionId ? { parentSessionId } : {}),
       ...(signal.workspaceId ? { workspaceId: signal.workspaceId } : {}),
+      ...(rawWorkspaceKey ? { workspaceKey: rawWorkspaceKey } : {}),
       ...(effectiveWorkspaceLabel ? { workspaceLabel: effectiveWorkspaceLabel } : {}),
+      ...(externalSource ? { externalSource } : {}),
       ...(signal.sessionId ? { sessionRef: hashMetadata(signal.sessionId) } : {}),
       ...(signal.workspaceId ? { workspaceRef: hashMetadata(signal.workspaceId) } : {}),
       ...(isMilestone ? { milestone: true } : {}),
+      firstOccurredAt: signal.occurredAt,
       occurredAt: signal.occurredAt,
       action: verdict.action,
       status: 'open',
@@ -718,16 +735,20 @@ export class DeepCanaryService {
     return this.publicSettings()
   }
 
-  async testWebhook(override: Record<string, unknown> = {}): Promise<WebhookTestResult> {
+  async testWebhook(override: Record<string, unknown> = {}, signal?: AbortSignal): Promise<WebhookTestResult> {
     await this.ready
     const base = this.config.webhook
+    const overrideUrl = typeof override.url === 'string' && override.url.trim().length > 0 ? override.url.trim() : undefined
+    const targetChanged = overrideUrl !== undefined && overrideUrl !== base.url
+    const overrideSecret = typeof override.secret === 'string' ? override.secret : undefined
     const candidate = {
       ...base,
-      ...(typeof override.url === 'string' && override.url.trim().length > 0 ? { url: override.url } : {}),
+      ...(overrideUrl !== undefined ? { url: overrideUrl } : {}),
       ...(typeof override.format === 'string' ? { format: override.format as DeepCanaryConfig['webhook']['format'] } : {}),
-      ...(typeof override.secret === 'string' ? { secret: override.secret } : {}),
+      // Never leak the previously saved secret to a newly overridden webhook target URL.
+      secret: targetChanged ? (overrideSecret ?? '') : (overrideSecret !== undefined && overrideSecret.length > 0 ? overrideSecret : base.secret),
     }
-    const result = await this.webhook.sendTest(candidate)
+    const result = await this.webhook.sendTest(candidate, signal)
     this.bumpRevision('webhook')
     return result
   }
@@ -853,14 +874,12 @@ export class DeepCanaryService {
     return true
   }
 
-  feedback(id: string, useful: boolean, note?: string, value?: FeedbackValue): boolean {
+  feedback(id: string, useful: boolean, _note?: string, value?: FeedbackValue): boolean {
     const item = this.find(id)
     if (!item) return false
-    const safeNote = safeFeedbackNote(note)
     item.feedback = {
       useful: Boolean(useful),
       value: value ?? (useful ? 'useful' : 'not-relevant'),
-      ...(safeNote === undefined ? {} : { note: safeNote }),
       at: nowIso(),
     }
     if (value === 'already-resolved') this.acknowledge(id)
@@ -1261,6 +1280,12 @@ export class DeepCanaryService {
       toolClass: snapshot?.toolClass ?? existing?.toolClass ?? 'unknown',
       stalled: existing?.stalled ?? false,
       waitingForHuman: snapshot?.waitingForHuman ?? existing?.waitingForHuman ?? false,
+      activeHumanWaits: snapshot?.humanWaits !== undefined
+        ? new Set(snapshot.humanWaits.map(wait => wait.humanActionRef))
+        : (existing?.activeHumanWaits ?? new Set()),
+      activeOpenQuestionRefs: snapshot?.userQuestions !== undefined
+        ? new Set(snapshot.userQuestions.active.filter(q => q.state === 'open').map(q => hashMetadata(`${id}:question:${q.callId}`)))
+        : (existing?.activeOpenQuestionRefs ?? new Set()),
       contextCompactions: snapshot?.contextCompactions ?? existing?.contextCompactions ?? 0,
       sameToolFailures: snapshot?.sameToolFailures ?? existing?.sameToolFailures ?? 0,
       hadRunningBackgroundJobs: existing?.hadRunningBackgroundJobs ?? false,
@@ -1306,13 +1331,13 @@ export class DeepCanaryService {
       const activeRefs = new Set(authoritativeSnapshot.humanWaits.map(wait => wait.humanActionRef))
       void this.ready.then(() => {
         if (!this.disposed) this.resolveHumanWait(id, now, authoritativeSnapshot.running ? 'running' : 'unknown', undefined, activeRefs)
-      })
+      }).catch(() => { this.logger.warn?.(`${PLUGIN_NAME}: human-wait-reconcile-failed`) })
     }
     if (authoritativeSnapshot?.eventCount !== undefined && authoritativeSnapshot.waitingForHuman === false
       && authoritativeSnapshot.turnState !== 'unknown') {
       void this.ready.then(() => {
         if (!this.disposed) this.resolveHumanWait(id, now, authoritativeSnapshot.turnState === 'running' ? 'running' : 'unknown')
-      })
+      }).catch(() => { this.logger.warn?.(`${PLUGIN_NAME}: human-wait-resolve-failed`) })
     }
     if (authoritativeSnapshot?.humanWaits !== undefined) {
       for (const wait of authoritativeSnapshot.humanWaits) {
@@ -1429,15 +1454,14 @@ export class DeepCanaryService {
         ? eventData.toolName
         : session.lastToolName
     const humanWaitResolved = event.type === 'approval/decided'
-      || event.type === 'user-questions/response'
-      || event.type === 'user-questions/answered'
-      || (event.type === 'tool/result' && typeof observedToolName === 'string' && /^ask[_-]user[_-]question$/i.test(observedToolName))
-      || eventData.humanNeeded === false
-      || eventData.requiresApproval === false
       || (existing?.waitingForHuman === true && authoritativeSnapshot?.waitingForHuman === false)
 
     const currentBgJobs = countRunningBackgroundJobs(this.backgroundRegistry, id) ?? this.background.runningFor(id)
     if (currentBgJobs > 0) session.hadRunningBackgroundJobs = true
+    const confirmedAutoCompaction = authoritativeSnapshot !== undefined
+      ? (authoritativeSnapshot.confirmedAutoCompactionSeq !== undefined
+        && (typeof event.seq !== 'number' || authoritativeSnapshot.confirmedAutoCompactionSeq === event.seq))
+      : (event.type === 'compaction/end' && (eventData.error === undefined || eventData.error === null) && eventData.turn !== null)
 
     const facts = {
       toolFailures: session.toolFailures,
@@ -1451,6 +1475,7 @@ export class DeepCanaryService {
       waitingForHuman: session.waitingForHuman,
       turnState: session.turnState,
       contextCompactions: session.contextCompactions,
+      confirmedAutoCompaction,
       ...(session.lastToolName ? { lastToolName: session.lastToolName } : {}),
       sameToolFailures: session.sameToolFailures,
       ...(session.lastFailedToolName === undefined ? {} : { lastFailedToolName: session.lastFailedToolName }),
@@ -1478,15 +1503,22 @@ export class DeepCanaryService {
       : []
     signals.push(...signalsFromSessionEvent(sessionLike, eventLike, facts))
 
-    // Zero-body spin loop & compaction churn detection
-    if (event.type === 'tool/call') {
+    // Zero-body spin loop & compaction churn detection (strictly one count per confirmed auto-compaction).
+    if (event.type === 'turn/start') {
+      session.spinTracker.reset()
+      session.compactionTracker.reset()
+      session.activeHumanWaits.clear()
+    } else if (event.type === 'tool/call') {
       const spin = session.spinTracker.record(observedToolName)
       if (spin) signals.push(signalFromSpinLoop(sessionLike, spin, eventLike, facts))
-    } else if (event.type === 'approval/asked' || event.type === 'user-questions/request' || event.type === 'turn/end') {
+    } else if (event.type === 'approval/asked' || event.type === 'turn/end') {
       session.spinTracker.reset()
-      if (event.type === 'turn/end') session.compactionTracker.reset()
+      if (event.type === 'turn/end') {
+        session.compactionTracker.reset()
+        session.activeHumanWaits.clear()
+      }
     }
-    if (/compaction/i.test(event.type)) {
+    if (confirmedAutoCompaction) {
       const churnCount = session.compactionTracker.record(now)
       if (churnCount !== undefined) signals.push(signalFromCompactionChurn(sessionLike, churnCount, eventLike, facts))
     }
@@ -1512,9 +1544,12 @@ export class DeepCanaryService {
       }
     }
     this.queueQuestionSync(id, authoritativeSnapshot, now)
-    if (signals.some(sig => (sig.kind === 'HUMAN_APPROVAL_REQUIRED' || sig.kind === 'HUMAN_QUESTION_PENDING')
-      && sig.evidence.some(ev => ev.authority === 'runtime'))) {
-      session.waitingForHuman = true
+    for (const sig of signals) {
+      if ((sig.kind === 'HUMAN_APPROVAL_REQUIRED' || sig.kind === 'HUMAN_QUESTION_PENDING')
+        && sig.evidence.some(ev => ev.authority === 'runtime')) {
+        session.waitingForHuman = true
+        if (sig.task?.humanActionRef) session.activeHumanWaits.add(sig.task.humanActionRef)
+      }
     }
     if (humanWaitResolved || event.type === 'turn/end' || event.type === 'turn/start') {
       const reason = asRecord(eventData.reason).kind ?? eventData.reason
@@ -1523,10 +1558,16 @@ export class DeepCanaryService {
         : reason === 'aborted' || reason === 'interrupted' ? 'aborted'
         : reason === 'error' || reason === 'max-tokens' ? 'failed' : 'unknown'
       const exactRef = event.type === 'approval/decided' ? humanActionRef(id, 'HUMAN_APPROVAL_REQUIRED', eventData)
-        : callId !== undefined ? humanActionRef(id, 'HUMAN_QUESTION_PENDING', eventData) : undefined
+        : undefined
+      if (exactRef !== undefined) session.activeHumanWaits.delete(exactRef)
+      else if (event.type === 'approval/decided') session.activeHumanWaits.clear()
       void this.ready.then(() => { if (!this.disposed) this.resolveHumanWait(id, now, state, exactRef) })
+        .catch(() => { this.logger.warn?.(`${PLUGIN_NAME}: human-wait-resolve-failed`) })
     }
-    for (const sig of signals) void this.ingest(typeof event.seq === 'number' ? this.automation.contextualize(sig, event.seq) : sig)
+    for (const sig of signals) {
+      void this.ingest(typeof event.seq === 'number' ? this.automation.contextualize(sig, event.seq) : sig)
+        .catch(() => { this.logger.warn?.(`${PLUGIN_NAME}: session-event-ingest-failed`) })
+    }
     if (event.type === 'turn/end') {
       session.running = false
       session.turnState = 'terminal'
@@ -1733,74 +1774,122 @@ export class DeepCanaryService {
     }
   }
 
+  private webhookTargetVersion(): string {
+    return hashMetadata(`${this.config.webhook.url}|${this.config.webhook.format}|${this.config.webhook.enabled}`)
+  }
+
+  private workspacePolicyFor(item: InboxItem): { key?: string; policy?: DeepCanaryConfig['workspacePolicies'][string] } {
+    const key = item.workspaceKey
+      ?? (item.sessionId ? sanitizeWorkspaceLabel(this.sessions.get(item.sessionId)?.cwd) : undefined)
+      ?? item.workspaceLabel
+    const policy = key ? this.config.workspacePolicies[key] : undefined
+    return {
+      ...(key === undefined ? {} : { key }),
+      ...(policy === undefined ? {} : { policy }),
+    }
+  }
+
   private maybeScheduleWebhook(item: InboxItem, now = Date.now()): void {
     if (!this.webhook.isEligible(this.config.webhook, item)) return
-    const wsKey = item.workspaceLabel ?? (item.sessionId ? sanitizeWorkspaceLabel(this.sessions.get(item.sessionId)?.cwd) : undefined)
-    const wsPolicy = wsKey ? this.config.workspacePolicies[wsKey] : undefined
+    const { policy: wsPolicy } = this.workspacePolicyFor(item)
     if (wsPolicy?.mode === 'quiet') return
-    const condition = notificationCondition(item)
-    if (this.deliveryLedger.completed(item.id, condition, 'webhook')) return
+    if (item.level === 'C2' && isQuietHoursAt(this.config.quietHours, now)) return
+    const originalCondition = notificationCondition(item)
+    if (this.deliveryLedger.completed(item.id, originalCondition, 'webhook')) return
     const baseDelayMs = wsPolicy?.mode === 'priority' && item.level === 'C3'
       ? 0
       : this.config.webhook.escalationDelayMinutes * 60_000
-    const occurredMs = Date.parse(item.occurredAt)
+    const occurredMs = Date.parse(item.firstOccurredAt ?? item.occurredAt)
     const elapsedMs = Number.isFinite(occurredMs) ? Math.max(0, now - occurredMs) : 0
     const delayMs = Math.max(0, baseDelayMs - elapsedMs)
+    const scheduledTargetVersion = this.webhookTargetVersion()
     this.webhook.schedule(
       item.id,
-      this.config.webhook,
       delayMs,
       () => {
-        this.normalizeLifecycle(Date.now())
+        const checkNow = Date.now()
+        this.normalizeLifecycle(checkNow)
         const current = this.find(item.id)
         if (current === undefined) return undefined
+        if (notificationCondition(current) !== originalCondition) return undefined
+        if (current.seenAt !== undefined) return undefined
         if (!this.webhook.isEligible(this.config.webhook, current)) return undefined
+        const { policy: freshWsPolicy } = this.workspacePolicyFor(current)
+        if (freshWsPolicy?.mode === 'quiet') return undefined
+        if (current.level === 'C2' && isQuietHoursAt(this.config.quietHours, checkNow)) return undefined
         if (!this.reminderAuthorityReady(current)) return undefined
-        if (this.deliveryLedger.completed(current.id, notificationCondition(current), 'webhook')) return undefined
-        return current
+        if (this.deliveryLedger.completed(current.id, originalCondition, 'webhook')) return undefined
+        return {
+          config: this.config.webhook,
+          item: current,
+          ...(freshWsPolicy?.alias ? { workspaceAlias: freshWsPolicy.alias } : {}),
+          escalationStage: 1,
+          targetVersion: scheduledTargetVersion,
+        }
       },
       (ok, attemptId) => {
         const current = this.find(item.id)
-        if (current === undefined) return
+        if (current === undefined || notificationCondition(current) !== originalCondition) return
         this.deliveryLedger.record({
           verdictId: current.id,
-          conditionGeneration: notificationCondition(current),
+          conditionGeneration: originalCondition,
           sink: 'webhook',
           attemptId,
           stage: ok ? 'webhook-sent' : 'error',
           observedAt: nowIso(),
         })
         if (ok && current.level === 'C3' && this.config.webhook.secondEscalationMinutes > 0) {
-          this.scheduleSecondEscalation(current, wsPolicy?.alias)
+          this.scheduleSecondEscalation(current, originalCondition)
         }
         this.bumpRevision('webhook')
         this.queueSave(false)
       },
-      { ...(wsPolicy?.alias ? { workspaceAlias: wsPolicy.alias } : {}), escalationStage: 1 },
     )
   }
 
-  private scheduleSecondEscalation(item: InboxItem, workspaceAlias?: string): void {
+  private scheduleSecondEscalation(item: InboxItem, originalCondition: string): void {
     const stage2DelayMs = this.config.webhook.secondEscalationMinutes * 60_000
     if (stage2DelayMs <= 0) return
+    const stage2Condition = `${originalCondition}:stage2`
+    if (this.deliveryLedger.completed(item.id, stage2Condition, 'webhook')) return
+    const scheduledTargetVersion = this.webhookTargetVersion()
     this.webhook.schedule(
       `${item.id}:stage2`,
-      this.config.webhook,
       stage2DelayMs,
       () => {
         this.normalizeLifecycle(Date.now())
         const current = this.find(item.id)
         if (current === undefined || current.level !== 'C3') return undefined
-        if (current.status !== 'open' && current.status !== 'seen') return undefined
+        if (notificationCondition(current) !== originalCondition) return undefined
+        if (current.seenAt !== undefined) return undefined
+        if (current.status !== 'open') return undefined
         if (!this.webhook.isEligible(this.config.webhook, current)) return undefined
+        const { policy: freshWsPolicy } = this.workspacePolicyFor(current)
+        if (freshWsPolicy?.mode === 'quiet') return undefined
         if (!this.reminderAuthorityReady(current)) return undefined
-        return current
+        if (this.deliveryLedger.completed(current.id, stage2Condition, 'webhook')) return undefined
+        return {
+          config: this.config.webhook,
+          item: current,
+          ...(freshWsPolicy?.alias ? { workspaceAlias: freshWsPolicy.alias } : {}),
+          escalationStage: 2,
+          targetVersion: scheduledTargetVersion,
+        }
       },
-      () => {
+      (ok, attemptId) => {
+        const current = this.find(item.id)
+        if (current === undefined || notificationCondition(current) !== originalCondition) return
+        this.deliveryLedger.record({
+          verdictId: current.id,
+          conditionGeneration: stage2Condition,
+          sink: 'webhook',
+          attemptId,
+          stage: ok ? 'webhook-sent' : 'error',
+          observedAt: nowIso(),
+        })
         this.bumpRevision('webhook')
         this.queueSave(false)
       },
-      { ...(workspaceAlias ? { workspaceAlias } : {}), escalationStage: 2 },
     )
   }
 
@@ -1914,11 +2003,15 @@ export class DeepCanaryService {
       this.logger.warn?.(`${PLUGIN_NAME}: stateDir changes take effect after restart`)
     }
     next.stateDir = this.config.stateDir
+    const previousWebhookUrl = this.config.webhook.url
+    const previousWebhookFormat = this.config.webhook.format
     const changed = JSON.stringify(next) !== JSON.stringify(this.config)
     this.config = next
     this.dedupe.setWindowMs(next.dedupeWindowMinutes * 60 * 1000)
     this.budget.setMaxPerHour(next.maxInterruptsPerHour)
-    if (!next.webhook.enabled) this.webhook.cancelAll()
+    if (!next.webhook.enabled || next.webhook.url !== previousWebhookUrl || next.webhook.format !== previousWebhookFormat) {
+      this.webhook.cancelAll()
+    }
     if (this.items.length > next.maxInboxItems) {
       this.items.splice(0, this.items.length, ...retainInboxItems(this.items, next.maxInboxItems))
       this.bumpRevision('settings')
@@ -1945,6 +2038,7 @@ export class DeepCanaryService {
   }
 
   private publicSettings(): PublicSettings {
+    const maskedTarget = maskWebhookTarget(this.config.webhook.url)
     return {
       notificationLevel: this.config.notificationLevel,
       openOnCritical: this.config.openOnCritical,
@@ -1959,7 +2053,8 @@ export class DeepCanaryService {
       quietHours: { ...this.config.quietHours },
       webhook: {
         enabled: this.config.webhook.enabled,
-        url: this.config.webhook.url,
+        configured: this.config.webhook.url.trim().length > 0,
+        ...(maskedTarget === undefined ? {} : { maskedTarget }),
         format: this.config.webhook.format,
         hasSecret: this.config.webhook.secret.length > 0,
         escalationDelayMinutes: this.config.webhook.escalationDelayMinutes,
@@ -1967,7 +2062,7 @@ export class DeepCanaryService {
         levels: this.config.webhook.levels,
         includeWorkspaceLabel: this.config.webhook.includeWorkspaceLabel,
       },
-      workspacePolicies: { ...this.config.workspacePolicies },
+      workspacePolicies: structuredClone(this.config.workspacePolicies),
       privacySafeSummary: this.config.privacySafeSummary,
       healthPollSeconds: this.config.healthPollSeconds,
       maxInboxItems: this.config.maxInboxItems,
@@ -1975,11 +2070,11 @@ export class DeepCanaryService {
     }
   }
 
+  /** Enforce mandatory zero-prose metadata boundary unconditionally (even if privacySafeSummary is toggled off). */
   private safeVerdict(verdict: AttentionVerdict): AttentionVerdict {
-    if (!this.config.privacySafeSummary) return verdict
     const fallback = `${verdict.reasonCode} was observed from structured runtime evidence.`
     const safe = (value: string, limit: number): string => {
-      const normalized = value.replace(/\s+/g, ' ').trim()
+      const normalized = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
       if (!normalized || sensitiveSummaryPattern.test(normalized)) return fallback
       return normalized.slice(0, limit)
     }
@@ -1999,6 +2094,7 @@ export class DeepCanaryService {
       ...(item.parentSessionId ? { parentSessionId: item.parentSessionId } : {}),
       ...(item.workspaceLabel ? { workspaceLabel: item.workspaceLabel } : {}),
       ...(item.milestone ? { milestone: true } : {}),
+      ...(item.firstOccurredAt ? { firstOccurredAt: item.firstOccurredAt } : {}),
       occurredAt: item.occurredAt,
       level: item.level,
       action: item.action,
@@ -2044,12 +2140,32 @@ export class DeepCanaryService {
   }
 
   private reminderAuthorityReady(item: InboxItem): boolean {
-    if (item.level !== 'C3' || !this.restoredAttention.has(item.id)) return true
-    if (item.reasonCode === 'HOST_UNREACHABLE') return this.hostProbe.status().state === 'outage-open'
-    if (item.sessionId === undefined) return false
-    const reconciliation = this.adapter.getReconciliationStatus()
-    return reconciliation.phase === 'ready' && reconciliation.authoritative && reconciliation.verified
-      && item.targetAvailable !== false && this.sessions.get(item.sessionId)?.waitingForHuman === true
+    if (item.level !== 'C3') return true
+    if (item.reasonCode === 'HOST_UNREACHABLE') {
+      return !this.restoredAttention.has(item.id) || this.hostProbe.status().state === 'outage-open'
+    }
+    const isRestored = this.restoredAttention.has(item.id)
+    if (item.sessionId === undefined) return !isRestored
+    if (isRestored) {
+      const reconciliation = this.adapter.getReconciliationStatus()
+      if (!(reconciliation.phase === 'ready' && reconciliation.authoritative && reconciliation.verified)) return false
+    }
+    if (item.targetAvailable === false) return false
+    const session = this.sessions.get(item.sessionId)
+    if (session === undefined) return !isRestored
+    if (!session.active) return false
+    // Request-scoped verification: verify the exact humanActionRef is still waiting when tracked.
+    const actionRef = item.task?.humanActionRef
+    if (actionRef !== undefined) {
+      if (item.questionState !== undefined) {
+        return item.questionState === 'open' && (session.activeOpenQuestionRefs.size === 0 || session.activeOpenQuestionRefs.has(actionRef))
+      }
+      if (session.activeHumanWaits.size > 0) {
+        return session.activeHumanWaits.has(actionRef)
+      }
+      return session.waitingForHuman === true && !isRestored
+    }
+    return session.waitingForHuman === true
   }
 
   private notificationEligible(item: InboxItem, now = Date.now()): boolean {

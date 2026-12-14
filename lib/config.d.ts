@@ -12,7 +12,9 @@ export type DeepCanaryRuntimeConfig = {
 };
 /** Sanitize a workspace basename or user alias so full paths and secrets never enter metadata. */
 export declare function sanitizeWorkspaceLabel(value: string | undefined): string | undefined;
-/** Allow HTTPS endpoints globally and loopback HTTP endpoints for local verification. */
+/** Return an origin-only masked display target (never exposing secret path tokens or query strings). */
+export declare function maskWebhookTarget(value: string): string | undefined;
+/** Allow public HTTPS endpoints globally and explicit loopback HTTP/HTTPS endpoints for local verification. */
 export declare function validateWebhookUrl(value: string): string;
 export declare const Config: Schema<Schemastery.ObjectS<NoInfer<{
     stateDir: Schema<string, string, "defined">;

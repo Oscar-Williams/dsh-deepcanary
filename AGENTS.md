@@ -2,7 +2,7 @@
 
 ## Scope
 
-Development targets DeepSeek Harness `>=0.3.0-rc.1` on WebUI and Windows Desktop with Node.js `^24.22.3 || >=26.13.1`, React 19, and Cordis 4.2. Existing DSH `0.2.2-rc.5` users remain pinned on `dsh-deepcanary@0.2.0-rc.3`. Use `DSH_RUNTIME` for targeted host contracts and `verify:candidate` for aggregate verification against the `0.3.0-rc.1` runtime. Install the same frozen tgz across verified hosts. Follow the user's explicit publication instructions before pushing tags or publishing to npm.
+Development targets DeepSeek Harness `>=0.3.0-rc.2` on WebUI and Windows Desktop with Node.js `^24.22.3 || >=26.13.1`, React 19, and Cordis 4.2. Existing DSH `0.2.2-rc.5` users remain pinned on `dsh-deepcanary@0.2.0-rc.3`. Use `DSH_RUNTIME` for targeted host contracts and `verify:candidate -- --no-cache` for cold aggregate verification against the `0.3.0-rc.2` runtime. Install the same frozen tgz across verified hosts. Follow the user's explicit publication instructions before pushing tags or publishing to npm.
 
 `dsh-deepcanary` is a standalone DeepSeek Harness external bundle. Keep its DSH package conventions separate from Codex plugin manifests: this repository intentionally does not add `.codex-plugin/plugin.json`.
 
@@ -24,7 +24,7 @@ npm test
 npm run build
 ```
 
-Run targeted Vitest files during development, then run `npm run verify:candidate` against the `0.2.2-rc.5` runtime before freezing a release. `scripts/ci-browser-smoke.mjs` runs the browser smoke flow used by CI and reads the expected version from `package.json`.
+Run targeted Vitest files during development, then run `npm run verify:candidate -- --no-cache` against the `0.3.0-rc.2` runtime before freezing a release. `scripts/ci-browser-smoke.mjs` runs the browser smoke flow used by CI and reads the expected version from `package.json`.
 
 The `/api/dsh-deepcanary/*` routes require host authentication through `connection.fetch.register`.
 
@@ -34,4 +34,4 @@ The repository tracks the built `lib/` output because DSH installs from Git tags
 
 Use `docs/workspace-layout.md` for directory and artifact identities. Verification consumes a frozen tgz from `output/releases/<version>/` or an explicit path; never repack a published version.
 
-Keep English and Chinese documents aligned and run `npm run verify:docs` after editing links or examples. Keep implemented behavior distinct from planned post-`0.2.3-rc.1` work.
+Keep English and Chinese documents aligned and run `npm run verify:docs` after editing links or examples. Keep published behavior distinct from internal transition candidates and planned `0.2.3+` work.

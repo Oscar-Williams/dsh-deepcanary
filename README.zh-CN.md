@@ -7,7 +7,7 @@
 <p>
   <a href="https://www.npmjs.com/package/dsh-deepcanary"><img src="https://img.shields.io/npm/v/dsh-deepcanary/latest?label=npm&amp;style=flat&amp;color=2563eb" alt="npm 版本"></a>
   <a href="https://github.com/Oscar-Williams/dsh-deepcanary/actions/workflows/ci.yml"><img src="https://github.com/Oscar-Williams/dsh-deepcanary/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI 状态"></a>
-  <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.1-2563eb?style=flat" alt="DSH 兼容性"></a>
+  <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.2-2563eb?style=flat" alt="DSH 兼容性"></a>
   <a href="docs/compatibility.zh-CN.md"><img src="https://img.shields.io/badge/Node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-2563eb?style=flat" alt="Node.js 要求"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a?style=flat" alt="MIT 许可证"></a>
 </p>
@@ -58,12 +58,12 @@ DeepCanary 持续跟踪 DeepSeek Harness 中的运行会话、子代理、提问
 
 ## 安装
 
-DeepCanary **0.2.1-rc.3** 面向 DeepSeek Harness `>=0.3.0-rc.1`（WebUI 要求 Node.js `^24.22.3 || >=26.13.1`）。继续使用 DSH `0.2.2-rc.5` 的用户请固定安装 `dsh-deepcanary@0.2.0-rc.3`。尚未安装宿主时请先参考 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
+DeepCanary **0.2.2-rc.1** 面向 DeepSeek Harness `>=0.3.0-rc.2`（WebUI 要求 Node.js `^24.22.3 || >=26.13.1`）。继续使用 DSH `0.2.2-rc.5` 的用户请固定安装 `dsh-deepcanary@0.2.0-rc.3`。尚未安装宿主时请先参考 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
 
 ### Windows 桌面版
 
 1. 打开**插件 → 添加插件 → 安装第三方插件**。
-2. 在包名或地址栏输入 `dsh-deepcanary@0.2.1-rc.3`（DSH `>=0.3.0-rc.1`）或 `dsh-deepcanary@0.2.0-rc.3`（DSH `0.2.2-rc.5`），点击**安装**。
+2. 在包名或地址栏输入 `dsh-deepcanary@0.2.2-rc.1`（DSH `>=0.3.0-rc.2`）或 `dsh-deepcanary@0.2.0-rc.3`（DSH `0.2.2-rc.5`），点击**安装**。
 3. 按提示重启 DeepSeek Harness，随后从左侧导航栏或侧边栏底部的快速预览按钮打开 **DeepCanary**。
 
 ### WebUI
@@ -71,7 +71,7 @@ DeepCanary **0.2.1-rc.3** 面向 DeepSeek Harness `>=0.3.0-rc.1`（WebUI 要求 
 先停止正在运行的 DSH WebUI 进程，安装插件后再启动服务：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.3 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.2-rc.1 --registry=https://registry.npmjs.org/
 dsh web
 ```
 
@@ -264,7 +264,7 @@ npm run verify:distribution
 如需运行包含 5 项真实 DSH 宿主契约在内的全部 12 项候选验证：
 
 ```sh
-npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.3.0-rc.1
+npm run verify:candidate -- --no-cache --runtime /absolute/path/to/dsh-0.3.0-rc.2
 ```
 
 完整开发文档见 [docs/README.zh-CN.md](docs/README.zh-CN.md)，包含[架构说明](docs/architecture.zh-CN.md)、[DSH 公开接口](docs/dsh-surface-audit.zh-CN.md)、[开发指南](docs/development.zh-CN.md)、[Web 与桌面测试](docs/dual-host-acceptance.zh-CN.md)与[贡献指南](CONTRIBUTING.zh-CN.md)。
@@ -273,11 +273,11 @@ npm run verify:candidate -- --runtime /absolute/path/to/dsh-0.3.0-rc.1
 
 ## 更新与卸载
 
-- **Windows 桌面版更新**：打开**插件 → 添加插件 → 安装第三方插件**，输入 `dsh-deepcanary@0.2.1-rc.3`（DSH `>=0.3.0-rc.1`）安装后重启生效。
+- **Windows 桌面版更新**：打开**插件 → 添加插件 → 安装第三方插件**，输入 `dsh-deepcanary@0.2.2-rc.1`（DSH `>=0.3.0-rc.2`）安装后重启生效。
 - **WebUI 更新**：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.3 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.2-rc.1 --registry=https://registry.npmjs.org/
 ```
 
 - **WebUI 卸载**：
@@ -294,10 +294,10 @@ dsh plugin --profile web remove dsh-deepcanary
 
 | DSH 版本 | DeepCanary 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
 | --- | --- | --- | --- | --- |
-| `0.3.0-rc.1` | `0.2.1-rc.3` | 已验证 | 随 DSH `0.3.0` 桌面版就绪后验证 | `^24.22.3 \|\| >=26.13.1` |
+| `0.3.0-rc.2` | `0.2.2-rc.1` | 已验证 | 官方 Windows 桌面版已验证 | `^24.22.3 \|\| >=26.13.1` |
 | `0.2.2-rc.5` | `0.2.0-rc.3`（固定） | 已验证 | 官方应用已验证 | `>=24.9.0` |
 
-插件 `0.2.1-rc.3` 声明 `engines.dsh = ">=0.3.0-rc.1"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。详见[兼容性说明](docs/compatibility.zh-CN.md)与[演进路线](docs/roadmap.zh-CN.md)。
+插件 `0.2.2-rc.1` 声明 `engines.dsh = ">=0.3.0-rc.2"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。详见[兼容性说明](docs/compatibility.zh-CN.md)与[演进路线](docs/roadmap.zh-CN.md)。
 
 ---
 

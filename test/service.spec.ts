@@ -214,30 +214,49 @@ describe('DeepCanaryService', () => {
     }
   })
 
-  it('closes a Session v2 question only on its result and accepts the next question generation', async () => {
+  it('closes an authoritative Session v2 question via userQuestions projection and accepts the next generation', async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-v2-question-'))
     const listeners = new Map<string, (...args: any[]) => void>()
-    const service = new DeepCanaryService({ logger: {}, on: (name: string, listener: (...args: any[]) => void) => { listeners.set(name, listener) } } as never, { stateDir: directory })
+    let activeQuestions: Array<{ callId: string; state: 'open' | 'continued' }> = []
+    let settledQuestions: Array<{ callId: string }> = []
+    let lastSeq = 0
+    const service = new DeepCanaryService({
+      logger: {},
+      on: (name: string, listener: (...args: any[]) => void) => { listeners.set(name, listener) },
+      sessionProjections: {
+        getProjections: (_session: unknown, keys: string[]) => keys.includes('userQuestions') ? ({
+          asOfSeq: lastSeq,
+          meta: { userQuestions: { registered: true, error: false, seq: lastSeq } },
+          values: { userQuestions: { active: activeQuestions, settled: settledQuestions } },
+        }) : undefined,
+      },
+    } as never, { stateDir: directory })
     services.push(service)
     try {
       await service.ready
       service.start()
       const session = { id: 'v2-question' }
       const emit = async (type: string, seq: number, data: Record<string, unknown>) => {
+        lastSeq = seq
         listeners.get('session/event')?.(session, { type, seq, data })
-        await Promise.resolve()
-        await Promise.resolve()
+        await new Promise(resolve => setImmediate(resolve))
       }
       listeners.get('session/created')?.(session)
       await emit('turn/start', 0, { turn: 1 })
+      activeQuestions = [{ callId: 'question-1', state: 'open' }]
       await emit('tool/call', 1, { name: 'ask_user_question', callId: 'question-1' })
       await emit('tool/call', 2, { name: 'read_file', callId: 'read-1' })
       await emit('tool/result', 3, { message: { source: { kind: 'tool', callId: 'read-1' } } })
       expect(service.inbox(20).find(item => item.reasonCode === 'HUMAN_QUESTION_PENDING')?.status).toBe('open')
+      activeQuestions = []
+      settledQuestions = [{ callId: 'question-1' }]
       await emit('tool/result', 4, { message: { source: { kind: 'tool', callId: 'question-1' } } })
       expect(service.inbox(20).find(item => item.reasonCode === 'HUMAN_QUESTION_PENDING')).toMatchObject({ status: 'recovered', taskState: 'running' })
+      activeQuestions = [{ callId: 'question-2', state: 'open' }]
       await emit('tool/call', 5, { name: 'ask_user_question', callId: 'question-2' })
       expect(service.inbox(20).filter(item => item.reasonCode === 'HUMAN_QUESTION_PENDING' && item.status === 'open')).toHaveLength(1)
+      activeQuestions = []
+      settledQuestions = [{ callId: 'question-1' }, { callId: 'question-2' }]
       await emit('turn/end', 6, { reason: { kind: 'aborted' } })
       expect(service.inbox(20).filter(item => item.reasonCode === 'HUMAN_QUESTION_PENDING' && item.status === 'open')).toHaveLength(0)
     } finally {
@@ -606,13 +625,14 @@ describe('DeepCanaryService', () => {
     }
   })
 
-  it('does not create a competing stall alert while an authoritative question is waiting', async () => {
+  it('does not create a competing stall alert while an authoritative human wait is active', async () => {
     vi.useFakeTimers()
     const directory = await mkdtemp(path.join(os.tmpdir(), 'deepcanary-human-wait-'))
     const listeners = new Map<string, (...args: any[]) => void>()
+    let service: DeepCanaryService | undefined
     try {
       vi.setSystemTime(new Date('2026-09-02T08:00:00.000Z'))
-      const service = new DeepCanaryService({
+      service = new DeepCanaryService({
         logger: {},
         on: (name: string, listener: (...args: any[]) => void) => { listeners.set(name, listener) },
       } as never, { stateDir: directory, longRunThresholdMinutes: 1, maxInboxItems: 50 })
@@ -622,7 +642,7 @@ describe('DeepCanaryService', () => {
       const session = { id: 'human-wait-session', header: { cwd: 'C:\\work' } }
       listeners.get('session/created')?.(session)
       listeners.get('session/event')?.(session, { type: 'turn/start', seq: 1, data: {} })
-      listeners.get('session/event')?.(session, { type: 'tool/call', seq: 2, data: { name: 'ask_user_question' } })
+      listeners.get('session/event')?.(session, { type: 'approval/asked', seq: 2, data: { id: 'appr-wait-1', toolName: 'bash' } })
       await Promise.resolve()
       await Promise.resolve()
 
@@ -630,17 +650,17 @@ describe('DeepCanaryService', () => {
       ;(service as unknown as { checkStalls: () => void }).checkStalls()
       await Promise.resolve()
       await Promise.resolve()
-      expect(service.inbox(20).some(item => item.reasonCode === 'HUMAN_QUESTION_PENDING')).toBe(true)
+      expect(service.inbox(20).some(item => item.reasonCode === 'HUMAN_APPROVAL_REQUIRED')).toBe(true)
       expect(service.inbox(20).some(item => item.reasonCode === 'HOST_SUSPECTED_STALL')).toBe(false)
 
-      listeners.get('session/event')?.(session, { type: 'tool/result', seq: 3, data: { name: 'ask_user_question' } })
+      listeners.get('session/event')?.(session, { type: 'approval/decided', seq: 3, data: { id: 'appr-wait-1', outcome: 'allowed-once' } })
       vi.setSystemTime(new Date('2026-09-02T08:07:00.000Z'))
       ;(service as unknown as { checkStalls: () => void }).checkStalls()
       await Promise.resolve()
       await Promise.resolve()
       expect(service.inbox(20).some(item => item.reasonCode === 'HOST_SUSPECTED_STALL')).toBe(true)
-      await service.dispose()
     } finally {
+      await service?.dispose()
       vi.useRealTimers()
       await rm(directory, { recursive: true, force: true })
     }

@@ -2,7 +2,7 @@
 
 [简体中文](dsh-surface-audit.zh-CN.md) · [Architecture](architecture.md)
 
-DeepCanary targets DeepSeek Harness `>=0.3.0-rc.1` on WebUI and Windows Desktop. Host contract scripts select an installed runtime through `DSH_RUNTIME`.
+DeepCanary targets DeepSeek Harness `>=0.3.0-rc.2` on WebUI and Windows Desktop. Host contract scripts select an installed runtime through `DSH_RUNTIME`.
 
 | Interface | DeepCanary usage |
 | --- | --- |

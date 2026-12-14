@@ -45,20 +45,20 @@ function makeItem(overrides: Partial<PublicInboxItem> = {}): PublicInboxItem {
   }
 }
 
-describe('DSH 0.3.0-rc.1 compatibility & P0 behaviors', () => {
-  it('enforces engines.dsh >=0.3.0-rc.1 admission gate and rejects 0.2.2-rc.5', async () => {
+describe('DSH 0.3.0-rc.2 compatibility & P0 behaviors', () => {
+  it('enforces engines.dsh >=0.3.0-rc.2 admission gate and rejects 0.2.2-rc.5 and 0.3.0-rc.1', async () => {
     const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
       version: string
       engines: { dsh: string; node: string }
     }
-    expect(pkg.version).toBe('0.2.1-rc.3')
-    expect(pkg.engines.dsh).toBe('>=0.3.0-rc.1')
+    expect(pkg.version).toBe('0.2.2-rc.1')
+    expect(pkg.engines.dsh).toBe('>=0.3.0-rc.2')
     expect(pkg.engines.node).toBe('^24.22.3 || >=26.13.1')
 
-    for (const rejected of ['0.2.2-rc.5', '0.2.2', '0.2.3-alpha.4', '0.3.0-beta.1']) {
+    for (const rejected of ['0.2.2-rc.5', '0.2.2', '0.2.3-alpha.4', '0.3.0-beta.1', '0.3.0-rc.1']) {
       expect(semver.satisfies(rejected, pkg.engines.dsh, { includePrerelease: true })).toBe(false)
     }
-    for (const accepted of ['0.3.0-rc.1', '0.3.0-rc.2', '0.3.0', '0.3.1-alpha.1', '0.4.0-rc.1']) {
+    for (const accepted of ['0.3.0-rc.2', '0.3.0', '0.3.1-alpha.1', '0.4.0-rc.1']) {
       expect(semver.satisfies(accepted, pkg.engines.dsh, { includePrerelease: true })).toBe(true)
     }
   })

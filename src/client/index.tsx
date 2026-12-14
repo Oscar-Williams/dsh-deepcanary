@@ -89,13 +89,10 @@ export function apply(rawCtx: Context): void {
   }, 'deepcanary: client controller')
   ctx.effect(() => ctx.locale?.register?.(LOCALE_NS, { zh, en }), 'deepcanary: locales')
 
-  // Optional DSH 0.3.0 session status wiring for foreground deduplication.
-  ctx.inject?.(['uiSession'], scoped => {
+  // Optional DSH 0.3.0 session status wiring paired in one scope with symmetric cleanup.
+  ctx.inject?.(['uiSession', 'uiSession.sessionStatus'], scoped => {
     controller.attachUiSession(scoped.uiSession)
     scoped.effect(() => () => controller.attachUiSession(undefined), 'deepcanary: uiSession ref')
-  })
-  ctx.inject?.(['uiSession.sessionStatus'], scoped => {
-    controller.attachUiSession(scoped.uiSession)
   })
 
   // 1. Native global panel in DSH left navigation + main content area.

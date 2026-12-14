@@ -108,8 +108,8 @@ export function TaskDetail({
           <span>·</span>
           <span>{controller.t(`level.${item.level}` as LocaleKey)}</span>
         </span>
-        <span className="dc-row-time" title={new Date(item.occurredAt).toLocaleString()}>
-          {formatRelativeTime(item.lastReminderAt ?? item.occurredAt, controller, item.level === 'C3' && isPending)}
+        <span className="dc-row-time" title={new Date(item.firstOccurredAt ?? item.occurredAt).toLocaleString()}>
+          {formatRelativeTime(isPending ? (item.firstOccurredAt ?? item.occurredAt) : (item.lastReminderAt ?? item.occurredAt), controller, item.level === 'C3' && isPending)}
         </span>
       </div>
 

@@ -6,6 +6,7 @@ import { createEventStreamResponse } from './host/event-bus.js'
 export { API_BASE_PATH }
 
 const MAX_BODY_BYTES = 32_000
+const BODY_READ_TIMEOUT_MS = 2_000
 type FetchRoute = ConnectionFetchRoute
 interface ConnectionContext {
   connection?: { fetch?: HostConnectionFetch }
@@ -38,15 +39,26 @@ async function body(request: Request): Promise<Record<string, unknown>> {
   if (!reader) throw new InvalidBody(400)
   const chunks: Uint8Array[] = []
   let size = 0
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    void reader.cancel().catch(() => undefined)
+  }, BODY_READ_TIMEOUT_MS)
+  timer.unref?.()
   try {
     for (;;) {
       const next = await reader.read()
+      if (timedOut) throw new InvalidBody(408)
       if (next.done) break
       size += next.value.byteLength
       if (size > MAX_BODY_BYTES) throw new InvalidBody(413)
       chunks.push(next.value)
     }
+  } catch (error: unknown) {
+    if (timedOut) throw new InvalidBody(408)
+    throw error
   } finally {
+    clearTimeout(timer)
     reader.releaseLock()
   }
   const bytes = new Uint8Array(size)
@@ -149,7 +161,7 @@ export function installWebRoutes(ctx: unknown, service: DeepCanaryService): void
 
     register('webhook/test', ['POST'], async request => {
       const payload = await body(request)
-      const result = await service.testWebhook(payload)
+      const result = await service.testWebhook(payload, request.signal)
       return json(result.ok ? 200 : 400, { schemaVersion: ATTENTION_PROTOCOL_VERSION, ...result })
     })
   })

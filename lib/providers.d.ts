@@ -14,6 +14,8 @@ export interface SessionFacts {
     waitingForHuman?: boolean;
     turnState?: TurnState;
     contextCompactions?: number;
+    /** True when the current event settled a newly confirmed automatic compaction. */
+    confirmedAutoCompaction?: boolean;
     lastToolName?: string;
     sameToolFailures?: number;
     lastFailedToolName?: string;

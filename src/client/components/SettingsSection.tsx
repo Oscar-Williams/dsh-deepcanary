@@ -435,7 +435,11 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
             placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
             disabled={!writable}
             value={value.webhook.url}
-            onChange={e => edit('webhook', { ...value.webhook, url: e.target.value.trim() })}
+            onChange={e => {
+              const nextUrl = e.target.value.trim()
+              const urlChanged = nextUrl !== value.webhook.url
+              edit('webhook', { ...value.webhook, url: nextUrl, ...(urlChanged ? { secret: '' } : {}) })
+            }}
           />
         </div>
 

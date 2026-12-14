@@ -13,14 +13,28 @@ export interface WebhookPayloadMetadata {
     occurredAt: string;
     sentAt: string;
 }
+export interface WebhookResponseLike {
+    ok: boolean;
+    status: number;
+    text?: () => Promise<string>;
+    body?: {
+        cancel?: () => Promise<unknown>;
+    } | null;
+}
 export interface WebhookFetchLike {
-    (input: string, init?: RequestInit): Promise<{
-        ok: boolean;
-        status: number;
-    }>;
+    (input: string, init?: RequestInit): Promise<WebhookResponseLike>;
 }
 export interface WebhookDispatcherOptions {
     retryDelaysMs?: readonly number[];
+    attemptTimeoutMs?: number;
+    testDeadlineMs?: number;
+}
+export interface ScheduledWebhookContext {
+    config: WebhookConfig;
+    item: InboxItem;
+    workspaceAlias?: string;
+    escalationStage: 1 | 2;
+    targetVersion: string;
 }
 /** Official Feishu/Lark bot custom webhook v2 signature: base64(HMAC-SHA256(key = `${ts}\n${secret}`, msg = '')). */
 export declare function signFeishuPayload(timestampSec: string, secret: string): string;
@@ -37,6 +51,11 @@ export declare function formatWebhookBody(format: WebhookFormat, meta: WebhookPa
     urlQuery?: Record<string, string>;
 };
 export declare function signWebhookPayload(body: string, secret: string): string;
+/**
+ * Build strictly metadata-only outbound webhook payload:
+ * - Never includes raw session titles, prompts, or free text.
+ * - Outbound workspaceLabel ONLY emits an explicitly user-authorized workspaceAlias (never falls back to raw directory name).
+ */
 export declare function metadataForItem(item: InboxItem, now?: number, options?: {
     includeWorkspaceLabel?: boolean;
     workspaceAlias?: string;
@@ -44,8 +63,12 @@ export declare function metadataForItem(item: InboxItem, now?: number, options?:
 }): WebhookPayloadMetadata;
 export declare class WebhookDispatcher {
     private readonly timers;
+    private readonly inFlight;
+    private readonly keyGeneration;
     private readonly fetchImpl;
     private readonly retryDelaysMs;
+    private readonly attemptTimeoutMs;
+    private readonly testDeadlineMs;
     private lastSentAt;
     private lastOutcome;
     private lastStatusCode;
@@ -54,18 +77,26 @@ export declare class WebhookDispatcher {
     constructor(fetchImpl?: WebhookFetchLike, options?: WebhookDispatcherOptions);
     status(config: WebhookConfig): WebhookDeliveryStatus;
     isEligible(config: WebhookConfig, item: InboxItem): boolean;
-    schedule(key: string, config: WebhookConfig, delayMs: number, readItem: () => InboxItem | undefined, onResult: (ok: boolean, attemptId: string) => void, options?: {
-        workspaceAlias?: string;
-        escalationStage?: 1 | 2;
-    }): void;
+    schedule(key: string, delayMs: number, readContext: () => ScheduledWebhookContext | undefined, onResult: (ok: boolean, attemptId: string) => void): void;
     cancel(key: string): void;
     cancelAll(): void;
     dispose(): void;
-    sendTest(config: WebhookConfig): Promise<WebhookTestResult>;
-    deliver(config: WebhookConfig, meta: WebhookPayloadMetadata): Promise<{
+    /**
+     * Synchronous user-initiated webhook test:
+     * - Single attempt only (zero retries) so it NEVER stalls Desktop's 10s update drain lock.
+     * - Bounded total deadline propagated via AbortSignal into fetch.
+     */
+    sendTest(config: WebhookConfig, callerSignal?: AbortSignal): Promise<WebhookTestResult>;
+    deliver(config: WebhookConfig, meta: WebhookPayloadMetadata, options?: {
+        signal?: AbortSignal;
+        maxAttempts?: number;
+    }): Promise<{
         ok: boolean;
         statusCode?: number;
         error?: string;
+        aborted?: boolean;
     }>;
+    private deliverScheduled;
+    private deliverSingle;
     private recordOutcome;
 }

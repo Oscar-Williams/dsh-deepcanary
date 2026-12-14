@@ -35,7 +35,7 @@ export {
   signWebhookPayload,
 } from './host/webhook.js'
 export { buildExternalCanarySignal, createExtensionApi } from './extension-api.js'
-export type { DeepCanaryExtensionApi, ExternalSignalInput } from './extension-api.js'
+export type { DeepCanaryExtensionApi, ExternalReportReceipt, ExternalSignalInput, ExternalToolCategory } from './extension-api.js'
 export { DeepCanaryService } from './service.js'
 
 export async function apply(ctx: Context, config?: DeepCanaryConfigInput | DeepCanaryRuntimeConfig): Promise<void> {
