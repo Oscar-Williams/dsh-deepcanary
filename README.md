@@ -58,12 +58,12 @@ DeepCanary monitors running sessions, subagents, user questions, and background 
 
 ## Install
 
-DeepCanary **0.2.1-rc.2** targets DeepSeek Harness `>=0.3.0-rc.1` (Node.js `^24.22.3 || >=26.13.1` for WebUI). Users remaining on DSH `0.2.2-rc.5` should stay pinned on `dsh-deepcanary@0.2.0-rc.3`. See the [DeepSeek Harness installation guide](https://github.com/deepseek-ai/deepseek-harness#readme) if you have not installed DSH yet.
+DeepCanary **0.2.1-rc.3** targets DeepSeek Harness `>=0.3.0-rc.1` (Node.js `^24.22.3 || >=26.13.1` for WebUI). Users remaining on DSH `0.2.2-rc.5` should stay pinned on `dsh-deepcanary@0.2.0-rc.3`. See the [DeepSeek Harness installation guide](https://github.com/deepseek-ai/deepseek-harness#readme) if you have not installed DSH yet.
 
 ### Windows Desktop
 
 1. Open **Plugins → Add Plugin → Install Third-Party Plugin**.
-2. Enter `dsh-deepcanary@0.2.1-rc.2` (for DSH `>=0.3.0-rc.1`) or `dsh-deepcanary@0.2.0-rc.3` (for DSH `0.2.2-rc.5`) and click **Install**.
+2. Enter `dsh-deepcanary@0.2.1-rc.3` (for DSH `>=0.3.0-rc.1`) or `dsh-deepcanary@0.2.0-rc.3` (for DSH `0.2.2-rc.5`) and click **Install**.
 3. Restart DeepSeek Harness when prompted, then open **DeepCanary** from the left navigation bar or the footer quick-peek icon.
 
 ### WebUI
@@ -71,7 +71,7 @@ DeepCanary **0.2.1-rc.2** targets DeepSeek Harness `>=0.3.0-rc.1` (Node.js `^24.
 Stop any running DSH WebUI process, install the plugin, and start WebUI:
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.2 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.3 --registry=https://registry.npmjs.org/
 dsh web
 ```
 
@@ -273,11 +273,11 @@ See the full developer guides in [docs/README.md](docs/README.md): [Architecture
 
 ## Update and Uninstall
 
-- **Update in Windows Desktop**: Open **Plugins → Add Plugin → Install Third-Party Plugin**, enter `dsh-deepcanary@0.2.1-rc.2` (for DSH `>=0.3.0-rc.1`), install, and restart DSH.
+- **Update in Windows Desktop**: Open **Plugins → Add Plugin → Install Third-Party Plugin**, enter `dsh-deepcanary@0.2.1-rc.3` (for DSH `>=0.3.0-rc.1`), install, and restart DSH.
 - **Update in WebUI**:
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.2 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.1-rc.3 --registry=https://registry.npmjs.org/
 ```
 
 - **Uninstall in WebUI**:
@@ -294,10 +294,10 @@ dsh plugin --profile web remove dsh-deepcanary
 
 | DSH Version | DeepCanary Version | WebUI | Windows Desktop | Node.js for WebUI |
 | --- | --- | --- | --- | --- |
-| `0.3.0-rc.1` | `0.2.1-rc.2` | Verified | Planned after DSH `0.3.0` desktop release | `^24.22.3 \|\| >=26.13.1` |
+| `0.3.0-rc.1` | `0.2.1-rc.3` | Verified | Planned after DSH `0.3.0` desktop release | `^24.22.3 \|\| >=26.13.1` |
 | `0.2.2-rc.5` | `0.2.0-rc.3` (pinned) | Verified | Official app verified | `>=24.9.0` |
 
-DeepCanary `0.2.1-rc.2` declares `engines.dsh = ">=0.3.0-rc.1"` and `engines.node = "^24.22.3 || >=26.13.1"`. See [Compatibility](docs/compatibility.md) and [Roadmap](docs/roadmap.md).
+DeepCanary `0.2.1-rc.3` declares `engines.dsh = ">=0.3.0-rc.1"` and `engines.node = "^24.22.3 || >=26.13.1"`. See [Compatibility](docs/compatibility.md) and [Roadmap](docs/roadmap.md).
 
 ---
 

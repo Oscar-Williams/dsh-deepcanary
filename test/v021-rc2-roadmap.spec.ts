@@ -15,6 +15,7 @@ import {
   signFeishuPayload,
   WebhookDispatcher,
 } from '../src/host/webhook.js'
+import { CanaryEventBus, createEventStreamResponse } from '../src/host/event-bus.js'
 import { DeepCanaryService } from '../src/service.js'
 import { sanitizeConfigPatch, sanitizeWorkspaceLabel } from '../src/config.js'
 import { signalFromStall } from '../src/providers.js'
@@ -386,5 +387,15 @@ describe('0.2.1-rc.2 Mid-Term loop stop-loss, subagent rollup, workspace policy 
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
+  })
+
+  it('closes SSE event streams cleanly within bounded maxLifetimeMs so DSH Desktop update drain never times out', async () => {
+    const bus = new CanaryEventBus()
+    const response = createEventStreamResponse(bus, 42, undefined, 25_000, 80)
+    const text = await response.text()
+    expect(text).toContain('event: connected')
+    expect(text).toContain('"revision":42')
+    expect(text).toContain(': rotate')
+    expect(bus.size()).toBe(0)
   })
 })

@@ -2,6 +2,11 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.1-rc.3 — 2026-12-15
+
+- Fixed an interaction with DeepSeek Harness Desktop's in-app updater (`installDesktopUpdateTaskControl` 10-second `connection/request` drain lock): `GET /api/dsh-deepcanary/events` now rotates SSE connections cleanly after 5 seconds (`maxLifetimeMs = 5000`) while `CanaryController` seamlessly reconnects on clean EOF and syncs revision drift via the `connected` frame, preventing `desktop update: task inspection timed out` during future Desktop upgrades.
+- Verified full 12/12 candidate checks and live host compatibility against DSH `0.3.0-rc.2`.
+
 ## 0.2.1-rc.2 — 2026-12-13
 
 - **Short-Term P0 Closures**:

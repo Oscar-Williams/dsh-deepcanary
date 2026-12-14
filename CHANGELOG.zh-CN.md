@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md)
 
+## 0.2.1-rc.3 — 2026-12-15
+
+- 修复与 DeepSeek Harness 桌面版应用内更新器的并发阻塞问题：DSH 桌面版更新锁（`installDesktopUpdateTaskControl`）会在 10 秒内等待所有进行中的 `connection/request` 排空，旧版永不结束的 SSE 长连接会导致 `desktop update: task inspection timed out`。现将 `GET /api/dsh-deepcanary/events` 调整为每 5 秒优雅轮转关闭（`maxLifetimeMs = 5000`），前端在正常 EOF 后 150ms 无感重连并通过 `connected` 帧对齐最新 revision，既保持实时推送又彻底消除更新超时。
+- 已完成对 DSH `0.3.0-rc.2` 的 12/12 全量候选门禁与双端兼容验证。
+
 ## 0.2.1-rc.2 — 2026-12-13
 
 - **短期 P0 痛点全量闭环**：

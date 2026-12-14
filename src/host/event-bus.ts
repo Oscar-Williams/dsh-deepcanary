@@ -39,16 +39,22 @@ export class CanaryEventBus {
   }
 }
 
-/** Build an SSE Response stream bound to the request abort signal with periodic keep-alive comments. */
+/**
+ * Build an SSE Response stream bound to the request abort signal with bounded lifetime.
+ * Rotating each stream cleanly within `maxLifetimeMs` (default 5s) guarantees DSH Desktop's
+ * 10s `update-tasks` request-drain lock completes instead of timing out on an unbounded HTTP stream.
+ */
 export function createEventStreamResponse(
   bus: CanaryEventBus,
   initialRevision: number,
   signal?: AbortSignal,
   heartbeatMs = 25_000,
+  maxLifetimeMs = 5_000,
 ): Response {
   const encoder = new TextEncoder()
   let unsubscribe: (() => void) | undefined
   let heartbeat: ReturnType<typeof setInterval> | undefined
+  let lifetimeTimer: ReturnType<typeof setTimeout> | undefined
   let closed = false
 
   const cleanup = (): void => {
@@ -59,6 +65,10 @@ export function createEventStreamResponse(
     if (heartbeat !== undefined) {
       clearInterval(heartbeat)
       heartbeat = undefined
+    }
+    if (lifetimeTimer !== undefined) {
+      clearTimeout(lifetimeTimer)
+      lifetimeTimer = undefined
     }
   }
 
@@ -82,10 +92,20 @@ export function createEventStreamResponse(
       unsubscribe = bus.subscribe(event => {
         send(`event: delta\ndata: ${JSON.stringify(event)}\n\n`)
       })
-      heartbeat = setInterval(() => {
-        send(': keep-alive\n\n')
-      }, heartbeatMs)
-      heartbeat.unref?.()
+      if (heartbeatMs > 0 && (maxLifetimeMs <= 0 || heartbeatMs < maxLifetimeMs)) {
+        heartbeat = setInterval(() => {
+          send(': keep-alive\n\n')
+        }, heartbeatMs)
+        heartbeat.unref?.()
+      }
+      if (maxLifetimeMs > 0) {
+        lifetimeTimer = setTimeout(() => {
+          send(': rotate\n\n')
+          cleanup()
+          try { controller.close() } catch { /* already closed */ }
+        }, maxLifetimeMs)
+        lifetimeTimer.unref?.()
+      }
 
       if (signal !== undefined) {
         if (signal.aborted) {

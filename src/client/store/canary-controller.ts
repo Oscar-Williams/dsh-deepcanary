@@ -472,6 +472,7 @@ export class CanaryController {
     this.sseAbort = controller
 
     void (async () => {
+      let endedCleanly = false
       try {
         const response = await fetch(`${API_BASE_PATH}/events`, {
           method: 'GET',
@@ -481,13 +482,16 @@ export class CanaryController {
         })
         if (!response.ok || !response.body) throw new Error(`SSE HTTP ${response.status}`)
         this.sseBackoffMs = 1_500
-        this.patchState({ sseConnected: true })
+        if (!this.state.sseConnected) this.patchState({ sseConnected: true })
         const reader = response.body.getReader()
         const decoder = new TextDecoder()
         let buffer = ''
         for (;;) {
           const { done, value } = await reader.read()
-          if (done || this.disposed) break
+          if (done || this.disposed) {
+            endedCleanly = done && !this.disposed
+            break
+          }
           buffer += decoder.decode(value, { stream: true })
           let match = /\r?\n\r?\n/.exec(buffer)
           while (match !== null) {
@@ -501,10 +505,14 @@ export class CanaryController {
         // Reconnect below unless disposed.
       } finally {
         if (!this.disposed && this.sseAbort === controller) {
-          this.patchState({ sseConnected: false })
-          const delay = this.sseBackoffMs
-          this.sseBackoffMs = Math.min(30_000, this.sseBackoffMs * 2)
-          this.sseReconnectTimer = setTimeout(() => { this.connectEventStream() }, delay)
+          if (endedCleanly) {
+            this.sseReconnectTimer = setTimeout(() => { this.connectEventStream() }, 150)
+          } else {
+            this.patchState({ sseConnected: false })
+            const delay = this.sseBackoffMs
+            this.sseBackoffMs = Math.min(30_000, this.sseBackoffMs * 2)
+            this.sseReconnectTimer = setTimeout(() => { this.connectEventStream() }, delay)
+          }
         }
       }
     })()
@@ -531,7 +539,7 @@ export class CanaryController {
     if (!data) return
     try {
       const parsed = JSON.parse(data) as { revision?: number }
-      if (eventName === 'delta' && parsed.revision !== this.state.snapshot?.revision) {
+      if ((eventName === 'delta' || eventName === 'connected') && typeof parsed.revision === 'number' && parsed.revision !== this.state.snapshot?.revision) {
         void this.refresh(false)
       }
     } catch { /* ignore malformed frame */ }
