@@ -6,10 +6,10 @@ DeepCanary helps developers run long-lived DeepSeek Harness sessions reliably, r
 
 ## Release Status Overview
 
-- **Current DSH `0.3.0-rc.2` pre-release candidate**: `0.2.2-rc.1` (consolidates internal unpublished transition candidates `0.2.1-rc.1` – `0.2.1-rc.3` with full privacy, authority, delivery, and build hardening).
+- **Current DSH `0.3.0-rc.2` pre-release candidate**: `0.2.2-rc.2` (consolidates internal unpublished transition candidates `0.2.1-rc.1` – `0.2.1-rc.3` with full privacy, authority, delivery, and build hardening).
 - **Published legacy DSH `0.2.2-rc.5` line**: `0.2.0-rc.3` (remains installable via `dsh-deepcanary@0.2.0-rc.3` for users who have not upgraded to DSH `0.3.0-rc.2`).
 
-## Delivered in `0.2.2-rc.1` (DSH `>=0.3.0-rc.2`)
+## Delivered in `0.2.2-rc.2` (DSH `>=0.3.0-rc.2`)
 
 - Aligned baseline with DeepSeek Harness `>=0.3.0-rc.2`, Node.js `^24.22.3 || >=26.13.1`, Cordis `~4.2.0`, and React `19.3.x`.
 - Delivered client styles through standard `meta().stylesheets` for host-managed `@scope` isolation, wrapped in an IIFE for safe duplicate classic-script loading.

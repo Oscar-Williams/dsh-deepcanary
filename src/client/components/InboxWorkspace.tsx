@@ -3,7 +3,16 @@ import type { PublicInboxItem } from '../../types.js'
 import type { CanaryController, InboxTab } from '../store/canary-controller.js'
 import { TaskList } from './TaskList.js'
 import { TaskDetail } from './TaskDetail.js'
-import { CanaryMarkIcon, CloseIcon, ExpandPanelIcon, RefreshIcon, SearchIcon, SettingsIcon } from './Icons.js'
+import {
+  CanaryMarkIcon,
+  CheckCircleIcon,
+  CloseIcon,
+  ExpandPanelIcon,
+  KeyboardIcon,
+  RefreshIcon,
+  SearchIcon,
+  SettingsIcon,
+} from './Icons.js'
 
 interface InboxWorkspaceProps {
   controller: CanaryController
@@ -16,7 +25,10 @@ interface InboxWorkspaceProps {
 export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocumentViewport, useMobile }: InboxWorkspaceProps): React.ReactElement {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const healthMenuRef = useRef<HTMLDivElement | null>(null)
+  const shortcutsMenuRef = useRef<HTMLDivElement | null>(null)
   const [healthOpen, setHealthOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const [narrowDetailMode, setNarrowDetailMode] = useState(false)
   const hostViewport = useDocumentViewport?.()
@@ -29,6 +41,19 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [useDocumentViewport, useMobile])
+
+  useEffect(() => {
+    if (!healthOpen && !shortcutsOpen) return
+    if (typeof document === 'undefined') return
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as Node | null
+      if (!target) return
+      if (healthOpen && !healthMenuRef.current?.contains(target)) setHealthOpen(false)
+      if (shortcutsOpen && !shortcutsMenuRef.current?.contains(target)) setShortcutsOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [healthOpen, shortcutsOpen])
 
   const narrowViewport = hostMobile === true || (hostViewport !== undefined ? hostViewport.width < 820 : fallbackNarrow)
 
@@ -81,12 +106,17 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
       const target = event.target as HTMLElement | null
       const typing = target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
       if (event.key === 'Escape') {
+        if (shortcutsOpen) { setShortcutsOpen(false); return }
         if (snoozeOpen) { setSnoozeOpen(false); return }
         if (healthOpen) { setHealthOpen(false); return }
         if (typing) { target.blur(); return }
         if (state.search) { controller.setSearch(''); return }
         if (narrowDetailMode) { setNarrowDetailMode(false); return }
         if (variant === 'drawer' && onCloseDrawer) { onCloseDrawer(); return }
+        if (variant === 'main') {
+          event.preventDefault()
+          controller.closeMainPanel()
+        }
         return
       }
       if (typing || event.metaKey || event.ctrlKey || event.altKey) return
@@ -121,11 +151,10 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [snoozeOpen, healthOpen, state.search, narrowDetailMode, variant, onCloseDrawer, visibleItems, selectedItem, controller])
+  }, [shortcutsOpen, snoozeOpen, healthOpen, state.search, narrowDetailMode, variant, onCloseDrawer, visibleItems, selectedItem, controller])
 
   const singleColumn = variant === 'drawer' || narrowViewport
   const writeFailed = snapshot?.status.persistence?.state === 'write-failed'
-  const healthy = !state.error && !writeFailed
   const statusDotClass = writeFailed || state.error ? 'is-C3' : state.sseConnected ? 'is-ok' : 'is-C2'
   const statusLabel = writeFailed
     ? controller.t('health.writeFailed')
@@ -141,20 +170,29 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
     { id: 'activity', label: controller.t('tabs.activity'), count: activityItems.length },
   ]
 
-  const emptyTitle = state.search
+  const hasActiveFilters = state.search.trim().length > 0
+    || (state.activeTab === 'pending' && state.levelFilter !== 'all')
+    || state.workspaceFilter !== 'all'
+
+  const emptyTitle = state.search.trim().length > 0
     ? controller.t('empty.searchTitle')
-    : state.activeTab === 'pending'
-      ? controller.t('empty.pendingTitle')
-      : state.activeTab === 'scheduled'
-        ? controller.t('empty.scheduledTitle')
-        : controller.t('empty.activityTitle')
-  const emptyBody = state.search
+    : hasActiveFilters
+      ? controller.t('empty.filteredTitle')
+      : state.activeTab === 'pending'
+        ? controller.t('empty.pendingTitle')
+        : state.activeTab === 'scheduled'
+          ? controller.t('empty.scheduledTitle')
+          : controller.t('empty.activityTitle')
+
+  const emptyBody = state.search.trim().length > 0
     ? controller.t('empty.searchBody')
-    : state.activeTab === 'pending'
-      ? controller.t('empty.pendingBody')
-      : state.activeTab === 'scheduled'
-        ? controller.t('empty.scheduledBody')
-        : controller.t('empty.activityBody')
+    : hasActiveFilters
+      ? controller.t('empty.filteredBody')
+      : state.activeTab === 'pending'
+        ? controller.t('empty.pendingBody')
+        : state.activeTab === 'scheduled'
+          ? controller.t('empty.scheduledBody')
+          : controller.t('empty.activityBody')
 
   const notifStatusText = !state.capabilities.secureContext
     ? controller.t('health.notifInsecure')
@@ -164,6 +202,12 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
         ? controller.t('health.notifDenied')
         : controller.t('health.notifDefault')
 
+  const clearFilters = (): void => {
+    controller.setSearch('')
+    controller.setLevelFilter('all')
+    controller.setWorkspaceFilter('all')
+  }
+
   return (
     <div className="dc-root dc-main-shell" data-deepcanary-workspace={variant}>
       <header className="dc-header">
@@ -172,17 +216,19 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
           {variant === 'main' ? <h1>{controller.t('brand.name')}</h1> : <h2>{controller.t('brand.name')}</h2>}
         </div>
         <div className="dc-header-actions">
-          <div className="dc-menu-wrap">
+          <div className="dc-menu-wrap" ref={healthMenuRef}>
             <button
               type="button"
               className="dc-health-pill"
               role="status"
               aria-expanded={healthOpen}
-              onClick={() => setHealthOpen(open => !open)}
+              onClick={() => { setShortcutsOpen(false); setHealthOpen(open => !open) }}
             >
               <span className={`dc-dot ${statusDotClass}`} style={{ marginTop: 0 }} />
               <span>{statusLabel}</span>
-              {snapshot && <span>· {controller.t('health.sessionsCount', { n: snapshot.status.sessions })}</span>}
+              {snapshot && snapshot.status.sessions > 0 && (
+                <span>· {controller.t('health.sessionsCount', { n: snapshot.status.sessions })}</span>
+              )}
             </button>
             {healthOpen && (
               <div className="dc-popover is-right dc-health-panel">
@@ -237,6 +283,54 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
             )}
           </div>
 
+          {variant === 'main' && !narrowViewport && (
+            <div className="dc-menu-wrap" ref={shortcutsMenuRef}>
+              <button
+                type="button"
+                className="dc-icon-btn"
+                title={controller.t('nav.shortcuts')}
+                aria-label={controller.t('nav.shortcuts')}
+                aria-expanded={shortcutsOpen}
+                onClick={() => { setHealthOpen(false); setShortcutsOpen(open => !open) }}
+              >
+                <KeyboardIcon size={15} />
+              </button>
+              {shortcutsOpen && (
+                <div className="dc-popover is-right dc-shortcuts-panel">
+                  <div className="dc-shortcuts-title">{controller.t('detail.shortcutsTitle')}</div>
+                  <div className="dc-shortcut-row">
+                    <span>{controller.t('detail.shortcutNav')}</span>
+                    <span className="dc-kbd-group"><kbd className="dc-kbd">J</kbd><kbd className="dc-kbd">K</kbd></span>
+                  </div>
+                  <div className="dc-shortcut-row">
+                    <span>{controller.t('detail.shortcutOpen')}</span>
+                    <kbd className="dc-kbd">Enter</kbd>
+                  </div>
+                  <div className="dc-shortcut-row">
+                    <span>{controller.t('detail.shortcutAck')}</span>
+                    <kbd className="dc-kbd">E</kbd>
+                  </div>
+                  <div className="dc-shortcut-row">
+                    <span>{controller.t('detail.shortcutSnooze')}</span>
+                    <kbd className="dc-kbd">S</kbd>
+                  </div>
+                  <div className="dc-shortcut-row">
+                    <span>{controller.t('detail.shortcutMute')}</span>
+                    <kbd className="dc-kbd">M</kbd>
+                  </div>
+                  <div className="dc-shortcut-row">
+                    <span>{controller.t('detail.shortcutSearch')}</span>
+                    <kbd className="dc-kbd">/</kbd>
+                  </div>
+                  <div className="dc-shortcut-row">
+                    <span>{controller.t('detail.shortcutClose')}</span>
+                    <kbd className="dc-kbd">Esc</kbd>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             className="dc-icon-btn"
@@ -246,6 +340,22 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
           >
             <SettingsIcon size={15} />
           </button>
+
+          {variant === 'main' && (
+            <>
+              <span className="dc-header-divider" aria-hidden="true" />
+              <button
+                type="button"
+                className="dc-icon-btn"
+                data-deepcanary-close-main=""
+                title={controller.t('nav.closePanel')}
+                aria-label={controller.t('nav.closePanel')}
+                onClick={() => controller.closeMainPanel()}
+              >
+                <CloseIcon size={15} />
+              </button>
+            </>
+          )}
 
           {variant === 'drawer' && (
             <>
@@ -274,7 +384,7 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
       </header>
 
       {webhookStatus?.lastOutcome === 'error' && (
-        <div className="dc-banner is-error" role="alert" style={{ margin: '8px 14px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div className="dc-banner is-error dc-inline-alert" role="alert">
           <span>
             {controller.t('health.webhookError', {
               error: webhookStatus.lastError ?? (webhookStatus.lastStatusCode ? `HTTP ${webhookStatus.lastStatusCode}` : 'error'),
@@ -298,7 +408,9 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
               onClick={() => { controller.setTab(tab.id); setNarrowDetailMode(false) }}
             >
               <span>{tab.label}</span>
-              <span className={`dc-tab-count${tab.urgent ? ' is-c3' : ''}`}>{tab.count}</span>
+              {tab.count > 0 && (
+                <span className={`dc-tab-count${tab.urgent ? ' is-c3' : ''}`}>{tab.count}</span>
+              )}
             </button>
           ))}
         </div>
@@ -358,10 +470,23 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
         </div>
       </div>
 
-      <div className={`dc-body${singleColumn ? ' is-single' : ''}`}>
-        {(!singleColumn || !narrowDetailMode) && (
-          <div className="dc-list-pane">
-            {visibleItems.length > 0 ? (
+      {visibleItems.length === 0 ? (
+        <div className="dc-body dc-body-empty">
+          <div className="dc-empty">
+            <span className="dc-empty-icon"><CheckCircleIcon size={20} /></span>
+            <h3>{emptyTitle}</h3>
+            <p>{emptyBody}</p>
+            {hasActiveFilters && (
+              <button type="button" className="dc-btn is-sm" style={{ marginTop: 6 }} onClick={clearFilters}>
+                {controller.t('filter.clearFilters')}
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className={`dc-body${singleColumn ? ' is-single' : ''}`}>
+          {(!singleColumn || !narrowDetailMode) && (
+            <div className="dc-list-pane">
               <TaskList
                 items={visibleItems}
                 selectedId={selectedItem?.id}
@@ -374,35 +499,23 @@ export function InboxWorkspace({ controller, variant, onCloseDrawer, useDocument
                   if (singleColumn) setNarrowDetailMode(true)
                 }}
               />
-            ) : (
-              <div className="dc-empty">
-                <h3>{emptyTitle}</h3>
-                <p>{emptyBody}</p>
-              </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
 
-        {(!singleColumn || narrowDetailMode) && (
-          <div className="dc-detail-pane">
-            <TaskDetail
-              item={selectedItem}
-              sessionMeta={state.sessionMeta}
-              controller={controller}
-              showBack={singleColumn}
-              onBack={() => setNarrowDetailMode(false)}
-              snoozeMenuOpen={snoozeOpen}
-              setSnoozeMenuOpen={setSnoozeOpen}
-            />
-          </div>
-        )}
-      </div>
-
-      {variant === 'main' && (
-        <footer className="dc-footer">
-          <span>{controller.t('detail.shortcutsHint')}</span>
-          <span>{healthy ? controller.t('brand.subtitle') : statusLabel}</span>
-        </footer>
+          {(!singleColumn || narrowDetailMode) && (
+            <div className="dc-detail-pane">
+              <TaskDetail
+                item={selectedItem}
+                sessionMeta={state.sessionMeta}
+                controller={controller}
+                showBack={singleColumn}
+                onBack={() => setNarrowDetailMode(false)}
+                snoozeMenuOpen={snoozeOpen}
+                setSnoozeMenuOpen={setSnoozeOpen}
+              />
+            </div>
+          )}
+        </div>
       )}
     </div>
   )

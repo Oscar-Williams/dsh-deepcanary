@@ -76,7 +76,7 @@ export function buildSessionPanelItems(
         title: reason,
         statusText: muted
           ? controller.t('state.muted')
-          : `${item.level} · ${controller.t(item.level === 'C3' ? 'level.C3' : 'level.C2')}`,
+          : controller.t(item.level === 'C3' ? 'level.C3' : 'level.C2'),
         ...(suggestion ? { description: [suggestion] } : {}),
       },
       weight: item.level === 'C3' ? 3 : 2,

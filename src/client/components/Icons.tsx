@@ -134,3 +134,29 @@ export function ChevronLeftIcon({ size = 14 }: IconProps): React.ReactElement {
     </svg>
   )
 }
+
+export function ChevronRightIcon({ size = 14, className }: IconProps): React.ReactElement {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true">
+      <path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function KeyboardIcon({ size = 14 }: IconProps): React.ReactElement {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="1.8" y="3.5" width="12.4" height="9" rx="1.8" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M4.5 6.5h1M7.5 6.5h1M10.5 6.5h1M5.2 9.5h5.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function CheckCircleIcon({ size = 20 }: IconProps): React.ReactElement {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="1.4" />
+      <path d="m6.8 10.2 2.2 2.2 4.3-4.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}

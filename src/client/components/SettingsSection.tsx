@@ -3,6 +3,8 @@ import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-
 import { SettingsDraft, type DraftOperation } from '../../settings-draft.js'
 import type { DeepCanaryConfig, WebhookFormat, WebhookLevelScope, WebhookTestResult } from '../../types.js'
 import type { CanaryController } from '../store/canary-controller.js'
+import type { LocaleKey } from '../locales/zh.js'
+import { ChevronRightIcon } from './Icons.js'
 
 type EditableSettings = Omit<DeepCanaryConfig, 'stateDir'>
 
@@ -53,6 +55,19 @@ const DEFAULT_EDITABLE: EditableSettings = {
   maxInboxItems: 500,
 }
 
+const WEBHOOK_FORMAT_OPTIONS: ReadonlyArray<readonly [WebhookFormat, LocaleKey]> = [
+  ['generic', 'settings.webhookFormatGeneric'],
+  ['feishu', 'settings.webhookFormatFeishu'],
+  ['dingtalk', 'settings.webhookFormatDingtalk'],
+  ['wecom', 'settings.webhookFormatWecom'],
+  ['bark', 'settings.webhookFormatBark'],
+  ['ntfy', 'settings.webhookFormatNtfy'],
+  ['slack', 'settings.webhookFormatSlack'],
+  ['discord', 'settings.webhookFormatDiscord'],
+  ['telegram', 'settings.webhookFormatTelegram'],
+  ['pushover', 'settings.webhookFormatPushover'],
+]
+
 type PresetId = 'focus' | 'balanced' | 'watch'
 
 function detectPreset(v: EditableSettings): PresetId | undefined {
@@ -71,6 +86,40 @@ function normalizeEditable(raw: unknown): EditableSettings {
     webhook: { ...DEFAULT_EDITABLE.webhook, ...(obj.webhook ?? {}) },
     workspacePolicies: { ...(obj.workspacePolicies ?? {}) },
   }
+}
+
+interface ToggleRowProps {
+  id: string
+  label: string
+  hint?: string | undefined
+  checked: boolean
+  disabled: boolean
+  onChange: (checked: boolean) => void
+}
+
+function ToggleRow({ id, label, hint, checked, disabled, onChange }: ToggleRowProps): React.ReactElement {
+  return (
+    <div className="dc-toggle-row">
+      <div className="dc-toggle-copy">
+        <label htmlFor={id} className="dc-toggle-label">{label}</label>
+        {hint && <span className="dc-field-hint">{hint}</span>}
+      </div>
+      <label className={`dc-switch${checked ? ' is-checked' : ''}${disabled ? ' is-disabled' : ''}`}>
+        <input
+          id={id}
+          type="checkbox"
+          role="switch"
+          className="dc-switch-input"
+          disabled={disabled}
+          checked={checked}
+          onChange={e => onChange(e.target.checked)}
+        />
+        <span className="dc-switch-track" aria-hidden="true">
+          <span className="dc-switch-thumb" />
+        </span>
+      </label>
+    </div>
+  )
 }
 
 interface SettingsSectionProps {
@@ -250,6 +299,7 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
               value={value.maxInterruptsPerHour}
               onChange={e => edit('maxInterruptsPerHour', Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
             />
+            <span className="dc-field-hint">{controller.t('settings.maxInterruptsHint')}</span>
           </div>
           <div className="dc-field-stack">
             <label htmlFor="dc-stall">{controller.t('settings.longRunThreshold')}</label>
@@ -263,41 +313,39 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
               value={value.longRunThresholdMinutes}
               onChange={e => edit('longRunThresholdMinutes', Math.max(1, Math.min(120, Number(e.target.value) || 1)))}
             />
+            <span className="dc-field-hint">{controller.t('settings.longRunHint')}</span>
           </div>
         </div>
 
-        <div className="dc-field">
-          <label htmlFor="dc-open-c3">{controller.t('settings.openOnCritical')}</label>
-          <input
-            id="dc-open-c3"
-            type="checkbox"
-            disabled={!writable}
-            checked={value.openOnCritical}
-            onChange={e => edit('openOnCritical', e.target.checked)}
-          />
-        </div>
+        <div className="dc-divider" />
 
-        <div className="dc-field">
-          <label htmlFor="dc-sound-on">{controller.t('settings.soundEnabled')}</label>
-          <input
-            id="dc-sound-on"
-            type="checkbox"
-            disabled={!writable}
-            checked={value.soundEnabled}
-            onChange={e => edit('soundEnabled', e.target.checked)}
-          />
-        </div>
+        <ToggleRow
+          id="dc-open-c3"
+          label={controller.t('settings.openOnCritical')}
+          hint={controller.t('settings.openOnCriticalHint')}
+          checked={value.openOnCritical}
+          disabled={!writable}
+          onChange={checked => edit('openOnCritical', checked)}
+        />
 
-        <div className="dc-field">
-          <label htmlFor="dc-title-badge">{controller.t('settings.tabTitleBadge')}</label>
-          <input
-            id="dc-title-badge"
-            type="checkbox"
-            disabled={!writable}
-            checked={value.tabTitleBadge}
-            onChange={e => edit('tabTitleBadge', e.target.checked)}
-          />
-        </div>
+        <ToggleRow
+          id="dc-sound-on"
+          label={controller.t('settings.soundEnabled')}
+          hint={controller.t('settings.soundEnabledHint')}
+          checked={value.soundEnabled}
+          disabled={!writable}
+          onChange={checked => edit('soundEnabled', checked)}
+        />
+
+        <ToggleRow
+          id="dc-title-badge"
+          label={controller.t('settings.tabTitleBadge')}
+          checked={value.tabTitleBadge}
+          disabled={!writable}
+          onChange={checked => edit('tabTitleBadge', checked)}
+        />
+
+        <div className="dc-divider" />
 
         <div className="dc-field-stack">
           <label htmlFor="dc-milestone">{controller.t('settings.milestoneCompletion')}</label>
@@ -311,57 +359,62 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
             value={value.milestoneCompletionMinutes}
             onChange={e => edit('milestoneCompletionMinutes', Math.max(0, Math.min(240, Number(e.target.value) || 0)))}
           />
+          <span className="dc-field-hint">{controller.t('settings.milestoneCompletionHint')}</span>
         </div>
       </section>
 
       <section className="dc-card">
         <h3 className="dc-card-title">{controller.t('settings.quietGroup')}</h3>
-        <div className="dc-field">
-          <label htmlFor="dc-quiet-on">{controller.t('settings.quietEnabled')}</label>
-          <input
-            id="dc-quiet-on"
-            type="checkbox"
-            disabled={!writable}
-            checked={value.quietHours.enabled}
-            onChange={e => edit('quietHours', { ...value.quietHours, enabled: e.target.checked })}
-          />
-        </div>
-        <div className="dc-grid-2">
-          <div className="dc-field-stack">
-            <label htmlFor="dc-quiet-start">{controller.t('settings.quietStart')}</label>
-            <input
-              id="dc-quiet-start"
-              type="time"
-              className="dc-input"
-              disabled={!writable || !value.quietHours.enabled}
-              value={value.quietHours.start}
-              onChange={e => edit('quietHours', { ...value.quietHours, start: e.target.value })}
-            />
+        <ToggleRow
+          id="dc-quiet-on"
+          label={controller.t('settings.quietEnabled')}
+          hint={controller.t('settings.quietEnabledHint')}
+          checked={value.quietHours.enabled}
+          disabled={!writable}
+          onChange={checked => edit('quietHours', { ...value.quietHours, enabled: checked })}
+        />
+
+        {value.quietHours.enabled && (
+          <div className="dc-subfields">
+            <div className="dc-grid-2">
+              <div className="dc-field-stack">
+                <label htmlFor="dc-quiet-start">{controller.t('settings.quietStart')}</label>
+                <input
+                  id="dc-quiet-start"
+                  type="time"
+                  className="dc-input"
+                  disabled={!writable}
+                  value={value.quietHours.start}
+                  onChange={e => edit('quietHours', { ...value.quietHours, start: e.target.value })}
+                />
+              </div>
+              <div className="dc-field-stack">
+                <label htmlFor="dc-quiet-end">{controller.t('settings.quietEnd')}</label>
+                <input
+                  id="dc-quiet-end"
+                  type="time"
+                  className="dc-input"
+                  disabled={!writable}
+                  value={value.quietHours.end}
+                  onChange={e => edit('quietHours', { ...value.quietHours, end: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="dc-field-stack">
+              <label htmlFor="dc-quiet-tz">{controller.t('settings.quietTimeZone')}</label>
+              <input
+                id="dc-quiet-tz"
+                type="text"
+                className="dc-input dc-mono"
+                placeholder="Asia/Shanghai"
+                disabled={!writable}
+                value={value.quietHours.timeZone ?? ''}
+                onChange={e => edit('quietHours', { ...value.quietHours, timeZone: e.target.value.trim() })}
+              />
+              <span className="dc-field-hint">{controller.t('settings.quietTimeZoneHint')}</span>
+            </div>
           </div>
-          <div className="dc-field-stack">
-            <label htmlFor="dc-quiet-end">{controller.t('settings.quietEnd')}</label>
-            <input
-              id="dc-quiet-end"
-              type="time"
-              className="dc-input"
-              disabled={!writable || !value.quietHours.enabled}
-              value={value.quietHours.end}
-              onChange={e => edit('quietHours', { ...value.quietHours, end: e.target.value })}
-            />
-          </div>
-        </div>
-        <div className="dc-field-stack">
-          <label htmlFor="dc-quiet-tz">{controller.t('settings.quietTimeZone')}</label>
-          <input
-            id="dc-quiet-tz"
-            type="text"
-            className="dc-input dc-mono"
-            placeholder="Asia/Shanghai"
-            disabled={!writable || !value.quietHours.enabled}
-            value={value.quietHours.timeZone ?? ''}
-            onChange={e => edit('quietHours', { ...value.quietHours, timeZone: e.target.value.trim() })}
-          />
-        </div>
+        )}
       </section>
 
       <section className="dc-card">
@@ -378,146 +431,145 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
           </div>
         )}
 
-        <div className="dc-field">
-          <label htmlFor="dc-wh-on">{controller.t('settings.webhookEnabled')}</label>
-          <input
-            id="dc-wh-on"
-            type="checkbox"
-            disabled={!writable}
-            checked={value.webhook.enabled}
-            onChange={e => edit('webhook', { ...value.webhook, enabled: e.target.checked })}
-          />
-        </div>
+        <ToggleRow
+          id="dc-wh-on"
+          label={controller.t('settings.webhookEnabled')}
+          hint={!value.webhook.enabled && value.webhook.url ? controller.t('settings.webhookConfiguredHint') : undefined}
+          checked={value.webhook.enabled}
+          disabled={!writable}
+          onChange={checked => edit('webhook', { ...value.webhook, enabled: checked })}
+        />
 
-        <div className="dc-grid-2">
-          <div className="dc-field-stack">
-            <label htmlFor="dc-wh-fmt">{controller.t('settings.webhookFormat')}</label>
-            <select
-              id="dc-wh-fmt"
-              className="dc-select"
-              disabled={!writable}
-              value={value.webhook.format}
-              onChange={e => edit('webhook', { ...value.webhook, format: e.target.value as WebhookFormat })}
-            >
-              <option value="generic">Generic JSON</option>
-              <option value="feishu">Feishu / Lark</option>
-              <option value="dingtalk">DingTalk</option>
-              <option value="wecom">WeCom</option>
-              <option value="bark">Bark</option>
-              <option value="ntfy">ntfy</option>
-              <option value="slack">Slack</option>
-              <option value="discord">Discord</option>
-              <option value="telegram">Telegram</option>
-              <option value="pushover">Pushover</option>
-            </select>
-          </div>
-          <div className="dc-field-stack">
-            <label htmlFor="dc-wh-levels">{controller.t('settings.webhookLevels')}</label>
-            <select
-              id="dc-wh-levels"
-              className="dc-select"
-              disabled={!writable}
-              value={value.webhook.levels}
-              onChange={e => edit('webhook', { ...value.webhook, levels: e.target.value as WebhookLevelScope })}
-            >
-              <option value="C3">{controller.t('settings.webhookLevelsC3')}</option>
-              <option value="C2+">{controller.t('settings.webhookLevelsC2')}</option>
-            </select>
-          </div>
-        </div>
+        {value.webhook.enabled && (
+          <div className="dc-subfields">
+            <div className="dc-grid-2">
+              <div className="dc-field-stack">
+                <label htmlFor="dc-wh-fmt">{controller.t('settings.webhookFormat')}</label>
+                <select
+                  id="dc-wh-fmt"
+                  className="dc-select"
+                  disabled={!writable}
+                  value={value.webhook.format}
+                  onChange={e => edit('webhook', { ...value.webhook, format: e.target.value as WebhookFormat })}
+                >
+                  {WEBHOOK_FORMAT_OPTIONS.map(([fmt, labelKey]) => (
+                    <option key={fmt} value={fmt}>{controller.t(labelKey)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="dc-field-stack">
+                <label htmlFor="dc-wh-levels">{controller.t('settings.webhookLevels')}</label>
+                <select
+                  id="dc-wh-levels"
+                  className="dc-select"
+                  disabled={!writable}
+                  value={value.webhook.levels}
+                  onChange={e => edit('webhook', { ...value.webhook, levels: e.target.value as WebhookLevelScope })}
+                >
+                  <option value="C3">{controller.t('settings.webhookLevelsC3')}</option>
+                  <option value="C2+">{controller.t('settings.webhookLevelsC2')}</option>
+                </select>
+              </div>
+            </div>
 
-        <div className="dc-field-stack">
-          <label htmlFor="dc-wh-url">{controller.t('settings.webhookUrl')}</label>
-          <input
-            id="dc-wh-url"
-            type="url"
-            className="dc-input dc-mono"
-            placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
-            disabled={!writable}
-            value={value.webhook.url}
-            onChange={e => {
-              const nextUrl = e.target.value.trim()
-              const urlChanged = nextUrl !== value.webhook.url
-              edit('webhook', { ...value.webhook, url: nextUrl, ...(urlChanged ? { secret: '' } : {}) })
-            }}
-          />
-        </div>
+            <div className="dc-field-stack">
+              <label htmlFor="dc-wh-url">{controller.t('settings.webhookUrl')}</label>
+              <input
+                id="dc-wh-url"
+                type="url"
+                className="dc-input dc-mono"
+                placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+                disabled={!writable}
+                value={value.webhook.url}
+                onChange={e => {
+                  const nextUrl = e.target.value.trim()
+                  const urlChanged = nextUrl !== value.webhook.url
+                  edit('webhook', { ...value.webhook, url: nextUrl, ...(urlChanged ? { secret: '' } : {}) })
+                }}
+              />
+              <span className="dc-field-hint">{controller.t('settings.webhookUrlHint')}</span>
+            </div>
 
-        <div className="dc-grid-2">
-          <div className="dc-field-stack">
-            <label htmlFor="dc-wh-secret">{controller.t('settings.webhookSecret')}</label>
-            <input
-              id="dc-wh-secret"
-              type="password"
-              className="dc-input dc-mono"
-              disabled={!writable}
-              value={value.webhook.secret}
-              onChange={e => edit('webhook', { ...value.webhook, secret: e.target.value })}
-            />
-          </div>
-          <div className="dc-field-stack">
-            <label htmlFor="dc-wh-delay">{controller.t('settings.webhookDelay')}</label>
-            <input
-              id="dc-wh-delay"
-              type="number"
-              className="dc-input"
-              min={0}
-              max={60}
-              disabled={!writable}
-              value={value.webhook.escalationDelayMinutes}
-              onChange={e => edit('webhook', { ...value.webhook, escalationDelayMinutes: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })}
-            />
-          </div>
-        </div>
+            <div className="dc-grid-2">
+              <div className="dc-field-stack">
+                <label htmlFor="dc-wh-secret">{controller.t('settings.webhookSecret')}</label>
+                <input
+                  id="dc-wh-secret"
+                  type="password"
+                  className="dc-input dc-mono"
+                  disabled={!writable}
+                  value={value.webhook.secret}
+                  onChange={e => edit('webhook', { ...value.webhook, secret: e.target.value })}
+                />
+                <span className="dc-field-hint">{controller.t('settings.webhookSecretHint')}</span>
+              </div>
+              <div className="dc-field-stack">
+                <label htmlFor="dc-wh-delay">{controller.t('settings.webhookDelay')}</label>
+                <input
+                  id="dc-wh-delay"
+                  type="number"
+                  className="dc-input"
+                  min={0}
+                  max={60}
+                  disabled={!writable}
+                  value={value.webhook.escalationDelayMinutes}
+                  onChange={e => edit('webhook', { ...value.webhook, escalationDelayMinutes: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })}
+                />
+                <span className="dc-field-hint">{controller.t('settings.webhookDelayHint')}</span>
+              </div>
+            </div>
 
-        <div className="dc-grid-2">
-          <div className="dc-field-stack">
-            <label htmlFor="dc-wh-second-delay">{controller.t('settings.webhookSecondDelay')}</label>
-            <input
-              id="dc-wh-second-delay"
-              type="number"
-              className="dc-input"
-              min={0}
-              max={120}
-              disabled={!writable}
-              value={value.webhook.secondEscalationMinutes}
-              onChange={e => edit('webhook', { ...value.webhook, secondEscalationMinutes: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })}
-            />
-          </div>
-          <div className="dc-field" style={{ alignSelf: 'end', minHeight: 32 }}>
-            <label htmlFor="dc-wh-ws-label">{controller.t('settings.webhookIncludeWorkspace')}</label>
-            <input
+            <div className="dc-field-stack">
+              <label htmlFor="dc-wh-second-delay">{controller.t('settings.webhookSecondDelay')}</label>
+              <input
+                id="dc-wh-second-delay"
+                type="number"
+                className="dc-input"
+                min={0}
+                max={120}
+                disabled={!writable}
+                value={value.webhook.secondEscalationMinutes}
+                onChange={e => edit('webhook', { ...value.webhook, secondEscalationMinutes: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })}
+              />
+              <span className="dc-field-hint">{controller.t('settings.webhookSecondDelayHint')}</span>
+            </div>
+
+            <ToggleRow
               id="dc-wh-ws-label"
-              type="checkbox"
-              disabled={!writable}
+              label={controller.t('settings.webhookIncludeWorkspace')}
+              hint={controller.t('settings.webhookIncludeWorkspaceHint')}
               checked={value.webhook.includeWorkspaceLabel}
-              onChange={e => edit('webhook', { ...value.webhook, includeWorkspaceLabel: e.target.checked })}
+              disabled={!writable}
+              onChange={checked => edit('webhook', { ...value.webhook, includeWorkspaceLabel: checked })}
             />
-          </div>
-        </div>
 
-        <div className="dc-actions" style={{ marginBottom: 0 }}>
-          <button
-            type="button"
-            className="dc-btn is-sm"
-            disabled={testingWebhook || !value.webhook.url}
-            onClick={() => { void handleTestWebhook() }}
-          >
-            {controller.t(testingWebhook ? 'settings.webhookTesting' : 'settings.webhookTest')}
-          </button>
-          {webhookTest && (
-            <span className={`dc-banner ${webhookTest.ok ? 'is-ok' : 'is-error'}`} style={{ padding: '4px 10px' }}>
-              {webhookTest.ok
-                ? controller.t('settings.webhookTestOk')
-                : controller.t('settings.webhookTestFail', { error: webhookTest.error ?? 'error' })}
-            </span>
-          )}
-        </div>
+            <div className="dc-actions" style={{ marginBottom: 0 }}>
+              <button
+                type="button"
+                className="dc-btn is-sm"
+                disabled={testingWebhook || !value.webhook.url}
+                onClick={() => { void handleTestWebhook() }}
+              >
+                {controller.t(testingWebhook ? 'settings.webhookTesting' : 'settings.webhookTest')}
+              </button>
+              {webhookTest && (
+                <span className={`dc-banner ${webhookTest.ok ? 'is-ok' : 'is-error'}`} style={{ padding: '4px 10px' }}>
+                  {webhookTest.ok
+                    ? controller.t('settings.webhookTestOk')
+                    : controller.t('settings.webhookTestFail', { error: webhookTest.error ?? 'error' })}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
-      <details className="dc-card">
-        <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>{controller.t('settings.advancedGroup')}</summary>
-        <div className="dc-grid-2" style={{ marginTop: 12 }}>
+      <details className="dc-card dc-details-card">
+        <summary className="dc-details-summary">
+          <ChevronRightIcon size={14} className="dc-details-chevron" />
+          <span>{controller.t('settings.advancedGroup')}</span>
+        </summary>
+        <div className="dc-grid-2 dc-details-body">
           <div className="dc-field-stack">
             <label htmlFor="dc-dedupe">{controller.t('settings.dedupeWindow')}</label>
             <input
@@ -553,9 +605,9 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
               value={value.subagentPressure}
               onChange={e => edit('subagentPressure', e.target.value as EditableSettings['subagentPressure'])}
             >
-              <option value="relaxed">relaxed</option>
-              <option value="standard">standard</option>
-              <option value="strict">strict</option>
+              <option value="relaxed">{controller.t('settings.subagentRelaxed')}</option>
+              <option value="standard">{controller.t('settings.subagentStandard')}</option>
+              <option value="strict">{controller.t('settings.subagentStrict')}</option>
             </select>
           </div>
           <div className="dc-field-stack">
@@ -574,23 +626,27 @@ function SettingsFormInner({ controller, configForm }: { controller: CanaryContr
         </div>
       </details>
 
-      <div className="dc-actions" style={{ marginBottom: 0 }}>
-        <button
-          type="button"
-          className="dc-btn is-primary"
-          disabled={!writable || !draft.dirty || draft.saving}
-          onClick={() => { void handleSave() }}
-        >
-          {controller.t(draft.saving ? 'settings.saving' : 'settings.save')}
-        </button>
-        <button
-          type="button"
-          className="dc-btn"
-          disabled={!draft.dirty || draft.saving}
-          onClick={() => { draft.discard(); setTick(n => n + 1) }}
-        >
-          {controller.t('settings.discard')}
-        </button>
+      <div className="dc-settings-actions">
+        <div className="dc-settings-actions-left">
+          <button
+            type="button"
+            className="dc-btn is-primary"
+            disabled={!writable || !draft.dirty || draft.saving}
+            onClick={() => { void handleSave() }}
+          >
+            {controller.t(draft.saving ? 'settings.saving' : 'settings.save')}
+          </button>
+          {draft.dirty && (
+            <button
+              type="button"
+              className="dc-btn"
+              disabled={draft.saving}
+              onClick={() => { draft.discard(); setTick(n => n + 1) }}
+            >
+              {controller.t('settings.discard')}
+            </button>
+          )}
+        </div>
         <button
           type="button"
           className="dc-btn is-ghost"

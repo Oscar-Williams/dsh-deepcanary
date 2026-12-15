@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import type { PublicInboxItem } from '../../types.js'
 import type { CanaryController, SessionCatalogMeta } from '../store/canary-controller.js'
 import type { LocaleKey } from '../locales/zh.js'
@@ -53,6 +53,19 @@ export function TaskDetail({
   setSnoozeMenuOpen,
 }: TaskDetailProps): React.ReactElement {
   const [navNote, setNavNote] = useState<string | undefined>(undefined)
+  const snoozeWrapRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!snoozeMenuOpen || typeof document === 'undefined') return
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as Node | null
+      if (target && !snoozeWrapRef.current?.contains(target)) {
+        setSnoozeMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [snoozeMenuOpen, setSnoozeMenuOpen])
 
   if (!item) {
     return (
@@ -104,8 +117,6 @@ export function TaskDetail({
 
       <div className="dc-detail-head">
         <span className={`dc-level-badge is-${item.level}`}>
-          <span>{item.level}</span>
-          <span>·</span>
           <span>{controller.t(`level.${item.level}` as LocaleKey)}</span>
         </span>
         <span className="dc-row-time" title={new Date(item.firstOccurredAt ?? item.occurredAt).toLocaleString()}>
@@ -187,7 +198,7 @@ export function TaskDetail({
               <span>{controller.t('action.acknowledge')}</span>
             </button>
 
-            <div className="dc-menu-wrap">
+            <div className="dc-menu-wrap" ref={snoozeWrapRef}>
               <button
                 type="button"
                 className="dc-btn"
@@ -266,6 +277,10 @@ export function TaskDetail({
       <details className="dc-disclosure">
         <summary>{controller.t('detail.evidenceDisclosure')}</summary>
         <div className="dc-disclosure-body">
+          <div className="dc-health-row">
+            <span>{controller.t('detail.evidenceLevel')}</span>
+            <strong className="dc-mono">{item.level}</strong>
+          </div>
           <div className="dc-health-row">
             <span>{controller.t('detail.evidenceRule')}</span>
             <strong className="dc-mono">{item.decisionTrace?.matchedRules.join(', ') || item.reasonCode}</strong>

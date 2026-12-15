@@ -299,6 +299,13 @@ export class CanaryController {
     this.ctx.layout?.selectPanel?.('deepcanary')
   }
 
+  closeMainPanel(): void {
+    this.patchState({ drawerOpen: false })
+    try {
+      this.ctx.layout?.selectPanel?.(null)
+    } catch { /* ignore */ }
+  }
+
   attachUiSession(uiSession: UiSessionLike | undefined): void {
     this.uiSessionRef = uiSession
   }

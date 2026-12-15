@@ -71,7 +71,13 @@ export async function browserSmoke(page, expectedVersion, options = {}) {
     }
     await page.emulateMedia({ forcedColors: 'active' })
     await page.screenshot({ path: options.screenshotPath ?? 'output/playwright/ci-host-forced-colors.png', animations: 'disabled' })
-    return { plugin: expectedVersion, protocol: stateJson.schemaVersion, nativeMainPanel: true, quickPeekDrawer: true, focusReturn: true, narrowSafe: true, forcedColors: true }
+    await page.emulateMedia({ forcedColors: null })
+    await page.setViewportSize(originalViewport)
+    const closeMainBtn = mainPanel.locator('[data-deepcanary-close-main]')
+    await closeMainBtn.waitFor({ state: 'visible', timeout: 5000 })
+    await closeMainBtn.click()
+    await mainPanel.waitFor({ state: 'hidden', timeout: 10000 })
+    return { plugin: expectedVersion, protocol: stateJson.schemaVersion, nativeMainPanel: true, mainPanelClose: true, quickPeekDrawer: true, focusReturn: true, narrowSafe: true, forcedColors: true }
   } finally {
     await page.emulateMedia({ forcedColors: null })
     await page.setViewportSize(originalViewport)

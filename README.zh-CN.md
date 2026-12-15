@@ -58,12 +58,12 @@ DeepCanary 持续跟踪 DeepSeek Harness 中的运行会话、子代理、提问
 
 ## 安装
 
-DeepCanary **0.2.2-rc.1** 面向 DeepSeek Harness `>=0.3.0-rc.2`（WebUI 要求 Node.js `^24.22.3 || >=26.13.1`）。继续使用 DSH `0.2.2-rc.5` 的用户请固定安装 `dsh-deepcanary@0.2.0-rc.3`。尚未安装宿主时请先参考 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
+DeepCanary **0.2.2-rc.2** 面向 DeepSeek Harness `>=0.3.0-rc.2`（WebUI 要求 Node.js `^24.22.3 || >=26.13.1`）。继续使用 DSH `0.2.2-rc.5` 的用户请固定安装 `dsh-deepcanary@0.2.0-rc.3`。尚未安装宿主时请先参考 [DeepSeek Harness 安装说明](https://github.com/deepseek-ai/deepseek-harness#readme)。
 
 ### Windows 桌面版
 
 1. 打开**插件 → 添加插件 → 安装第三方插件**。
-2. 在包名或地址栏输入 `dsh-deepcanary@0.2.2-rc.1`（DSH `>=0.3.0-rc.2`）或 `dsh-deepcanary@0.2.0-rc.3`（DSH `0.2.2-rc.5`），点击**安装**。
+2. 在包名或地址栏输入 `dsh-deepcanary@0.2.2-rc.2`（DSH `>=0.3.0-rc.2`）或 `dsh-deepcanary@0.2.0-rc.3`（DSH `0.2.2-rc.5`），点击**安装**。
 3. 按提示重启 DeepSeek Harness，随后从左侧导航栏或侧边栏底部的快速预览按钮打开 **DeepCanary**。
 
 ### WebUI
@@ -71,7 +71,7 @@ DeepCanary **0.2.2-rc.1** 面向 DeepSeek Harness `>=0.3.0-rc.2`（WebUI 要求 
 先停止正在运行的 DSH WebUI 进程，安装插件后再启动服务：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.2-rc.1 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.2-rc.2 --registry=https://registry.npmjs.org/
 dsh web
 ```
 
@@ -273,11 +273,11 @@ npm run verify:candidate -- --no-cache --runtime /absolute/path/to/dsh-0.3.0-rc.
 
 ## 更新与卸载
 
-- **Windows 桌面版更新**：打开**插件 → 添加插件 → 安装第三方插件**，输入 `dsh-deepcanary@0.2.2-rc.1`（DSH `>=0.3.0-rc.2`）安装后重启生效。
+- **Windows 桌面版更新**：打开**插件 → 添加插件 → 安装第三方插件**，输入 `dsh-deepcanary@0.2.2-rc.2`（DSH `>=0.3.0-rc.2`）安装后重启生效。
 - **WebUI 更新**：
 
 ```sh
-dsh plugin --profile web add dsh-deepcanary@0.2.2-rc.1 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-deepcanary@0.2.2-rc.2 --registry=https://registry.npmjs.org/
 ```
 
 - **WebUI 卸载**：
@@ -294,10 +294,10 @@ dsh plugin --profile web remove dsh-deepcanary
 
 | DSH 版本 | DeepCanary 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
 | --- | --- | --- | --- | --- |
-| `0.3.0-rc.2` | `0.2.2-rc.1` | 已验证 | 官方 Windows 桌面版已验证 | `^24.22.3 \|\| >=26.13.1` |
+| `0.3.0-rc.2` | `0.2.2-rc.2` | 已验证 | 官方 Windows 桌面版已验证 | `^24.22.3 \|\| >=26.13.1` |
 | `0.2.2-rc.5` | `0.2.0-rc.3`（固定） | 已验证 | 官方应用已验证 | `>=24.9.0` |
 
-插件 `0.2.2-rc.1` 声明 `engines.dsh = ">=0.3.0-rc.2"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。详见[兼容性说明](docs/compatibility.zh-CN.md)与[演进路线](docs/roadmap.zh-CN.md)。
+插件 `0.2.2-rc.2` 声明 `engines.dsh = ">=0.3.0-rc.2"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。详见[兼容性说明](docs/compatibility.zh-CN.md)与[演进路线](docs/roadmap.zh-CN.md)。
 
 ---
 

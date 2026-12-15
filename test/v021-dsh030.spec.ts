@@ -51,7 +51,7 @@ describe('DSH 0.3.0-rc.2 compatibility & P0 behaviors', () => {
       version: string
       engines: { dsh: string; node: string }
     }
-    expect(pkg.version).toBe('0.2.2-rc.1')
+    expect(pkg.version).toBe('0.2.2-rc.2')
     expect(pkg.engines.dsh).toBe('>=0.3.0-rc.2')
     expect(pkg.engines.node).toBe('^24.22.3 || >=26.13.1')
 

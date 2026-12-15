@@ -2,11 +2,11 @@
 
 [English](compatibility.md) · [安装说明](../README.zh-CN.md#安装)
 
-DeepCanary **0.2.2-rc.1** 面向 DeepSeek Harness `>=0.3.0-rc.2` 的 WebUI 与 Windows 桌面版。
+DeepCanary **0.2.2-rc.2** 面向 DeepSeek Harness `>=0.3.0-rc.2` 的 WebUI 与 Windows 桌面版。
 
 | DSH 版本 | DeepCanary 版本 | WebUI | Windows 桌面版 | WebUI 所需 Node.js |
 | --- | --- | --- | --- | --- |
-| `0.3.0-rc.2` | `0.2.2-rc.1` | 已验证 | 官方 Windows 桌面版已验证 | `^24.22.3 \|\| >=26.13.1` |
+| `0.3.0-rc.2` | `0.2.2-rc.2` | 已验证 | 官方 Windows 桌面版已验证 | `^24.22.3 \|\| >=26.13.1` |
 | `0.2.2-rc.5` | `0.2.0-rc.3` | 已验证 | 官方安装包已验证 | `>=24.9.0` |
 
 插件声明 `engines.dsh = ">=0.3.0-rc.2"` 与 `engines.node = "^24.22.3 || >=26.13.1"`。停留在 DSH `0.2.2-rc.5` 的用户请继续固定使用 `dsh-deepcanary@0.2.0-rc.3`。

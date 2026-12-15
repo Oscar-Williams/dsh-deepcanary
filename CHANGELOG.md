@@ -2,6 +2,20 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.2-rc.2 — 2026-12-16
+
+Desktop UX & visual polish pass following live Windows Desktop (`0.3.0-rc.2`) inspection:
+
+- **Consistent Close & Return Affordances**:
+  - Added a top-right return-to-conversation (`×`) button in the DeepCanary main panel (`ctx.layout.selectPanel(null)`), paired with layered `Esc` dismissal (popovers → search → detail → conversation).
+  - Added outside-click dismissal for the quick-peek popover, status popover, shortcuts popover, and snooze menu so no overlay gets stuck open.
+- **Desktop Titlebar Clearance for Quick Peek**:
+  - Re-anchored the sidebar bell quick-peek from the top-right corner (where it overlapped Windows Desktop frameless `- ☐ ×` window controls) to a compact, auto-height floating popover directly above the bottom-left bell button, dynamically clamped below DSH's `--dsh-frame-top-clearance` / `--dsh-windows-titlebar-height`.
+- **User-First UI & Copy Polish (Bilingual)**:
+  - Replaced dual competing empty states with a single calm centered empty state; hid `0` tab count badges; removed the permanent bottom tagline/shortcut footer and moved keyboard shortcuts into an optional header popover with `<kbd>` keycaps.
+  - Replaced internal `C3`/`C2` codes in primary filters, badges, and summaries with clear human labels (`Needs Input` / `Issues` / `需确认` / `异常`), keeping technical rule/level details inside the collapsed **Technical details** disclosure.
+  - Upgraded Settings with custom accessible toggle switches, progressive disclosure for Quiet Hours and Webhook sub-fields, aligned 2-column grids with per-field hints, desktop-accurate title badge wording, and full localization for all channel formats and subagent thresholds.
+
 ## 0.2.2-rc.1 — 2026-12-15
 
 First public pre-release targeting DeepSeek Harness `>=0.3.0-rc.2` on WebUI and Windows Desktop (consolidating internal transition candidates `0.2.1-rc.1` through `0.2.1-rc.3`, plus full P0 privacy, authority, delivery, and build hardening):

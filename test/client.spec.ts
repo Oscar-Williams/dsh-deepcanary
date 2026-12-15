@@ -127,9 +127,41 @@ describe('DeepCanary DSH client surface', () => {
 
     expect(settingsSource).toContain('new SettingsDraft')
     expect(settingsSource).toContain('webhook')
+    expect(settingsSource).toContain('role="switch"')
+    expect(settingsSource).toContain('value.quietHours.enabled &&')
+    expect(settingsSource).toContain('value.webhook.enabled &&')
+    expect(settingsSource).not.toContain('>Generic JSON<')
+    expect(settingsSource).not.toContain('>standard<')
     expect(drawerSource).toContain('data-deepcanary-panel')
     expect(drawerSource).toContain('data-deepcanary-close')
+    expect(drawerSource).toContain('--dsh-frame-top-clearance')
+    expect(drawerSource).toContain('pointerdown')
     expect(workspaceSource).toContain("document.querySelector('[role=\"dialog\"]')")
+    expect(workspaceSource).toContain('data-deepcanary-close-main')
+    expect(workspaceSource).toContain('controller.closeMainPanel()')
+    expect(workspaceSource).not.toContain('dc-footer')
     expect(enLocale).toContain('Record<LocaleKey, string>')
+  })
+
+  it('closes the main panel cleanly via layout.selectPanel(null) and keeps primary UI copy jargon-free', async () => {
+    const { CanaryController } = await import('../src/client/store/canary-controller.js')
+    const { zh } = await import('../src/client/locales/zh.js')
+    const { en } = await import('../src/client/locales/en.js')
+
+    const panelSelections: Array<string | null> = []
+    const controller = new CanaryController({
+      sessions: {},
+      layout: { selectPanel: id => { panelSelections.push(id) } },
+    })
+    controller.openMainPanel()
+    controller.closeMainPanel()
+    expect(panelSelections).toEqual(['deepcanary', null])
+
+    for (const key of ['filter.c3', 'filter.c2', 'level.C3', 'level.C2', 'peek.summaryBoth', 'settings.levelC3', 'settings.levelC2'] as const) {
+      expect(zh[key]).not.toMatch(/\bC[23]\b/)
+      expect(en[key]).not.toMatch(/\bC[23]\b/)
+    }
+    expect(zh['settings.soundEnabledHint']).not.toContain('Web Audio')
+    expect(zh['settings.tabTitleBadge']).not.toContain('浏览器标签页')
   })
 })
