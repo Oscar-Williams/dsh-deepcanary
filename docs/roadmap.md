@@ -6,14 +6,15 @@ DeepCanary helps developers run long-lived DeepSeek Harness sessions reliably, r
 
 ## Release Status Overview
 
-- **Current DSH `0.3.0-rc.2` pre-release candidate**: `0.2.2-rc.2` (consolidates internal unpublished transition candidates `0.2.1-rc.1` – `0.2.1-rc.3` with full privacy, authority, delivery, and build hardening).
+- **Current DSH `0.3.0-rc.2` release**: `0.2.2-rc.2` (consolidates internal unpublished transition candidates `0.2.1-rc.1` – `0.2.2-rc.1` with full privacy, authority, delivery, build hardening, and Windows Desktop UX polish).
 - **Published legacy DSH `0.2.2-rc.5` line**: `0.2.0-rc.3` (remains installable via `dsh-deepcanary@0.2.0-rc.3` for users who have not upgraded to DSH `0.3.0-rc.2`).
 
 ## Delivered in `0.2.2-rc.2` (DSH `>=0.3.0-rc.2`)
 
 - Aligned baseline with DeepSeek Harness `>=0.3.0-rc.2`, Node.js `^24.22.3 || >=26.13.1`, Cordis `~4.2.0`, and React `19.3.x`.
 - Delivered client styles through standard `meta().stylesheets` for host-managed `@scope` isolation, wrapped in an IIFE for safe duplicate classic-script loading.
-- Migrated sidebar indicators to `sidebar.session.row.trailing` (C3/C2 only, C3 priority), integrated optional `sessionPanelActivities`, streamlined `QuickPeekDrawer`, and added foreground visibility deduplication with request-scoped C3 protection and same-origin `BroadcastChannel` presence.
+- Added consistent close/return affordances across every surface (top-right `×` and layered `Esc` return-to-chat in the main panel, outside-click dismissal on popovers), re-anchored the quick-peek view as a compact bottom-left popover below Desktop's titlebar, and redesigned Settings with custom toggle switches, progressive disclosure, and clear bilingual copy.
+- Migrated sidebar indicators to `sidebar.session.row.trailing` (C3/C2 only, C3 priority), integrated optional `sessionPanelActivities`, and added foreground visibility deduplication with request-scoped C3 protection and same-origin `BroadcastChannel` presence.
 - Enforced strict zero-prose privacy boundaries across `judgeSignal`, persistence, public `/state` & `/settings` (masked webhook target only), OS notifications, outbound webhooks (authorized workspace alias only, SSRF host guard, `redirect: 'error'`, single-attempt bounded test), and the read-only `ctx.deepcanary` extension API.
 - Tightened C3 authority strictly to `approval/asked` and authoritative open `userQuestions` projections; unified `compaction/start` + `summary` + `end` counting per `compactionId` (excluding manual/failed compactions and separate `compaction/prune`); added zero-body `TOOL_SPIN_LOOP` / `COMPACTION_CHURN`, post-background hang attribution, parent-session subagent failure rollup, and bounded 5-second SSE rotation compatible with Desktop's 10-second update drain lock.
 

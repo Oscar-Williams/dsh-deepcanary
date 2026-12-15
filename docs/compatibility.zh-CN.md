@@ -15,8 +15,8 @@ DeepCanary **0.2.2-rc.2** 面向 DeepSeek Harness `>=0.3.0-rc.2` 的 WebUI 与 W
 
 DeepCanary 直接接入 DSH 0.3.0 及以上版本的原生前端布局：
 
-- 通过 `sidebar.panellist` 与 `main` 注册独立主视图，提供双栏任务列表与详情面板。
-- 通过 `sidebar.footer.action` 与 `shell.overlay` 提供精简跨会话速览抽屉，独立于主视图的搜索和标签状态。
+- 通过 `sidebar.panellist` 与 `main` 注册独立主视图，提供双栏任务列表与详情面板，并支持右上角 `×` 与 `Esc` 返回会话。
+- 通过 `sidebar.footer.action` 与 `shell.overlay` 提供紧贴左下角铃铛上方的自适应速览浮窗（自动避让桌面版标题栏窗口控制按钮），独立于主视图的搜索和页签状态。
 - 通过 `sidebar.session.row.trailing`（仅 C3/C2，C3 优先）、`sidebar.session.row.hover`、可选的原生 `sessionPanelActivities` 及 `contextMenus` 与宿主原生界面协同。
 - 通过 `settings.section` 与 `settings.section.icon` 提供原生设置页，并通过 `meta().stylesheets` 交付宿主托管的 `@scope` 样式。
 

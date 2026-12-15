@@ -8,10 +8,10 @@
 
 1. 完成代码改动与回归修复，执行 `npm run build` 确保 `lib/` 与源码一致。
 2. 同步更新中英文 README、更新记录与 `docs/` 文档中的版本号和功能说明。
-3. 运行 `npm run verify:candidate -- --runtime <0.2.2-rc.5 运行时路径>`，确认类型检查、单元测试、文档检查、分发审计与五项宿主契约全部通过。
+3. 运行 `npm run verify:candidate -- --no-cache --runtime <0.3.0-rc.2 运行时路径>`，确认类型检查、单元测试、文档检查、分发审计与六项宿主契约全部通过。
 4. 提交审核后的源码、文档与 `lib/`。
 5. 执行一次 `node scripts/freeze-local-candidate.mjs <version>`，在 `output/releases/<version>/` 下生成冻结 `.tgz` 与校验文件。
-6. 将同一份冻结 `.tgz` 安装到隔离的 WebUI 与 Windows 桌面版 `0.2.2-rc.5` 环境中完成双端实测。
+6. 将同一份冻结 `.tgz` 安装到隔离的 WebUI 与 Windows 桌面版 `0.3.0-rc.2` 环境中完成双端实测。
 
 ## 发布到 GitHub
 

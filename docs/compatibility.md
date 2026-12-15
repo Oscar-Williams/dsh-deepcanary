@@ -15,8 +15,8 @@ The package declares `engines.dsh = ">=0.3.0-rc.2"` and `engines.node = "^24.22.
 
 DeepCanary integrates directly into the DSH 0.3.0+ client shell:
 
-- Native `sidebar.panellist` and `main` workspace panel for two-column task triage.
-- Streamlined `sidebar.footer.action` and `shell.overlay` cross-session quick-peek drawer independent of main-inbox tab/search state.
+- Native `sidebar.panellist` and `main` workspace panel for two-column task triage, with top-right close (`×`) and `Esc` return to conversation.
+- Compact bottom-left `sidebar.footer.action` + `shell.overlay` quick-peek popover anchored above the bell button (dynamically clamped below Desktop titlebar controls) and independent of main-panel tab/search state.
 - Non-interactive `sidebar.session.row.trailing` C3/C2 indicators (C3 priority), `sidebar.session.row.hover` summaries, optional `sessionPanelActivities` for the active session, and unified `contextMenus` session actions.
 - Native `settings.section` and `settings.section.icon` settings panel backed by `ConfigForm` transactions, plus host-managed `@scope` styles via `meta().stylesheets`.
 

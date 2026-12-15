@@ -6,7 +6,7 @@
 
 | 文档 | 说明 |
 | --- | --- |
-| [入门指南](../README.zh-CN.md) | 安装方式、收件箱分类、快速预览抽屉、快捷键、本地通知、离席 Webhook 与常见问题 |
+| [入门指南](../README.zh-CN.md) | 安装方式、收件箱分类、左下角速览浮窗、快捷键、本地通知、离桌 Webhook 与常见问题 |
 | [兼容性说明](compatibility.zh-CN.md) | 已验证的 DSH 版本、Node.js 要求、界面集成入口与前向兼容策略 |
 | [数据与隐私](security.zh-CN.md) | 本地存储路径、纯元数据边界、接口认证与 Webhook 脱敏说明 |
 | [安全政策](../SECURITY.zh-CN.md) | 当前维护版本与私密漏洞报告渠道 |
@@ -23,4 +23,4 @@
 | [Web 与桌面端验收](dual-host-acceptance.zh-CN.md) | 真实 WebUI 与 Windows 桌面版双端验证项 |
 | [源码与工作区布局](workspace-layout.zh-CN.md) | 源码目录、编译产物 `lib/`、运行时与发布归档结构 |
 | [发布清单](release-checklist.zh-CN.md) | 候选包冻结、GitHub 预发布、npm 发布与社区目录同步步骤 |
-| [演进路线](roadmap.zh-CN.md) | 已交付能力与面向 DSH `0.2.3-rc.1` 的后续规划 |
+| [演进路线](roadmap.zh-CN.md) | 已交付能力与面向 DSH `0.3.0-rc.2` 之后的后续规划 |

@@ -6,14 +6,15 @@ DeepCanary 的核心目标是让开发者放心托管长时 DeepSeek Harness 任
 
 ## 版本状态总览
 
-- **当前 DSH `0.3.0-rc.2` 预发布候选**：`0.2.2-rc.2`（合并内部未公开发布的过渡候选 `0.2.1-rc.1` – `0.2.1-rc.3`，并完成隐私、权威证据、投递与构建全量加固）。
+- **当前 DSH `0.3.0-rc.2` 公开版本**：`0.2.2-rc.2`（合并内部未公开发布的过渡候选 `0.2.1-rc.1` – `0.2.2-rc.1`，完成隐私、权威证据、投递、构建加固与桌面端交互/文案全面打磨）。
 - **已公开的旧宿主 DSH `0.2.2-rc.5` 分支**：`0.2.0-rc.3`（尚未升级至 DSH `0.3.0-rc.2` 的用户可继续通过 `dsh-deepcanary@0.2.0-rc.3` 固定安装）。
 
 ## `0.2.2-rc.2`（面向 DSH `>=0.3.0-rc.2`）已交付能力
 
 - 适配基线对齐 DeepSeek Harness `>=0.3.0-rc.2`、Node.js `^24.22.3 || >=26.13.1`、Cordis `~4.2.0` 与 React `19.3.x`。
 - 通过标准 `meta().stylesheets` 交付宿主托管 `@scope` 样式，并以 IIFE 封装客户端包确保同上下文重复加载安全。
-- 侧边栏标记迁移至 `sidebar.session.row.trailing`（仅 C3/C2，C3 优先），可选接入 `sessionPanelActivities`，精简跨会话速览抽屉，落地按请求级保护的前台去重与同源 `BroadcastChannel` 多标签页协同。
+- 补齐主面板右上角 `×` 与分层 `Esc` 返回会话及浮层点击外部关闭；将速览重构为紧贴左下角铃铛上方的自适应紧凑浮窗（自动避让桌面版标题栏窗口按钮）；升级设置页拨动开关、按需展开与自然双语文案。
+- 侧边栏标记迁移至 `sidebar.session.row.trailing`（仅 C3/C2，C3 优先），可选接入 `sessionPanelActivities`，落地按请求级保护的前台去重与同源 `BroadcastChannel` 多标签页协同。
 - 全链路收紧纯元数据隐私边界：封闭枚举原因文案、公开 `/state` 与 `/settings` 脱敏 Webhook 目标（不返回完整 URL）、SSRF 目标限制与禁止重定向、离席工作区仅允许授权别名、系统通知移除原始标题与目录名，以及受控只读 `ctx.deepcanary` 扩展接口（按来源限额、深拷贝返回值、异常订阅隔离）。
 - 将 C3 严格收口至 `approval/asked` 与权威开放 `userQuestions` 投影；按 `compactionId` 统一结算自动压缩次数（排除手动/失败压缩与 `compaction/prune`）；落地零正文 `TOOL_SPIN_LOOP` / `COMPACTION_CHURN`、后台任务后静默挂死归因、父会话子代理失败归并，以及兼容桌面版 10 秒更新排空锁的 5 秒有界 SSE 轮转与单次有界 Webhook 测试。
 

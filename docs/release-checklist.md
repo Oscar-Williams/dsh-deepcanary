@@ -8,10 +8,10 @@ Each release corresponds to one reviewed Git commit and one immutable frozen arc
 
 1. Finish code changes, fix regressions, and run `npm run build` so `lib/` is in sync.
 2. Keep English and Chinese README, CHANGELOG, and `docs/` aligned with the current version.
-3. Run `npm run verify:candidate -- --runtime <path-to-0.2.2-rc.5>` and confirm typechecks, unit tests, docs, distribution audit, and all five host contracts pass.
+3. Run `npm run verify:candidate -- --no-cache --runtime <path-to-0.3.0-rc.2>` and confirm typechecks, unit tests, docs, distribution audit, and all six host contracts pass.
 4. Commit reviewed source, documentation, and `lib/`.
 5. Run `node scripts/freeze-local-candidate.mjs <version>` once to create `output/releases/<version>/dsh-deepcanary-<version>.tgz` and its checksums.
-6. Install the frozen archive into isolated WebUI and Windows Desktop `0.2.2-rc.5` profiles and complete real-host checks.
+6. Install the frozen archive into isolated WebUI and Windows Desktop `0.3.0-rc.2` profiles and complete real-host checks.
 
 ## Publish to GitHub
 

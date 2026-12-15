@@ -6,7 +6,7 @@
 
 | Document | Description |
 | --- | --- |
-| [Getting Started](../README.md) | Installation, inbox triage, quick-peek drawer, keyboard shortcuts, notifications, webhooks, and troubleshooting |
+| [Getting Started](../README.md) | Installation, inbox triage, quick-peek popover, keyboard shortcuts, notifications, webhooks, and troubleshooting |
 | [Compatibility](compatibility.md) | Verified DSH versions, Node.js requirements, client integration surfaces, and forward compatibility |
 | [Data and Privacy](security.md) | Local storage paths, metadata-only boundaries, HTTP/SSE auth, and webhook payload guarantees |
 | [Security Policy](../SECURITY.md) | Supported versions and private vulnerability reporting |
@@ -23,4 +23,4 @@
 | [Web and Desktop Testing](dual-host-acceptance.md) | End-to-end verification procedures across WebUI and Windows Desktop |
 | [Source and Workspace Layout](workspace-layout.md) | Source directories, compiled `lib/` output, runtimes, and release artifacts |
 | [Release Guide](release-checklist.md) | Candidate freezing, GitHub prerelease publishing, npm publishing, and catalog sync |
-| [Roadmap](roadmap.md) | Delivered milestones and post-DSH `0.2.3-rc.1` plans |
+| [Roadmap](roadmap.md) | Delivered milestones and post-DSH `0.3.0-rc.2` plans |

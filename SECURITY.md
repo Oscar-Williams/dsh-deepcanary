@@ -12,7 +12,8 @@ Remove credentials, authentication URLs, and private conversation content from a
 
 | DeepCanary | DSH | Security updates |
 | --- | --- | --- |
-| `0.2.0-rc.3` | `>=0.2.2-rc.5` | Current |
+| `0.2.2-rc.2` | `>=0.3.0-rc.2` | Current |
+| `0.2.0-rc.3` | `0.2.2-rc.5` | Legacy pinned (no new features) |
 | Earlier releases | See the documentation for that release | Upgrade to the current release |
 
 Install the current release to receive security fixes. Keep your DSH data directory and profile when upgrading. [Update instructions](README.md#update-and-uninstall) · [Changelog](CHANGELOG.md) · [Compatibility](docs/compatibility.md).

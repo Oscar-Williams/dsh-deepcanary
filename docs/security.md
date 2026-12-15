@@ -18,9 +18,9 @@ All `/api/dsh-deepcanary/*` HTTP and SSE endpoints register through DSH's authen
 
 When away-from-desk Webhook escalation is enabled:
 
-- Only `https://` URLs and loopback `http://` testing endpoints are accepted; URLs with embedded credentials are rejected.
-- Outbound payloads include only structured metadata: alert level, reason code, localized standard title, wait duration, and opaque IDs.
-- Signing secrets are stored in DSH's user settings layer and are never echoed back in `GET /api/dsh-deepcanary/settings` or outbound payloads.
+- Only public `https://` URLs and explicit loopback `http://` testing endpoints are accepted; URLs with embedded credentials, private/link-local/metadata SSRF hosts, and HTTP redirects are rejected.
+- Outbound payloads include only structured metadata: alert level, reason code, localized standard title, wait duration, opaque IDs, and (only if explicitly enabled) a user-configured workspace alias—never local directory paths or conversation content.
+- Full webhook URLs and signing secrets are never echoed back in public `/api/dsh-deepcanary/state` or `/api/dsh-deepcanary/settings` responses (`webhook.url` is masked to origin-only `maskedTarget`).
 
 If a local disk write fails, check directory write permissions and click **Refresh**. DeepCanary pauses local notification authorization while persistence is unhealthy.
 
